@@ -12,6 +12,8 @@ import 'services/connector_hub_service.dart';
 import 'services/conversational_memory_service.dart';
 import 'services/notes_knowledge_service.dart';
 import 'services/permission_manager_service.dart';
+import 'services/phone_storage_service.dart';
+import 'services/recovery_engine.dart';
 import 'services/skill_memory_service.dart';
 import 'services/todo_service.dart';
 import 'services/voice_service.dart';
@@ -634,6 +636,48 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
         'vision_status': 'show JARVIS Eye camera perception status',
         'recovery': 'run JARVIS recovery diagnostics',
       };
+      if (action == 'storage') {
+        final result = await PhoneStorageService.instance.listFiles(folder: 'Download');
+        final files = result['files'];
+        final listing = files is List
+            ? files.take(30).map((f) => '• $f').join('\\n')
+            : 'No file listing was returned.';
+        await telegram.sendMessage(
+          chatId,
+          '📁 Downloads folder\\n${result['success'] == true ? listing : (result['message'] ?? 'Storage access unavailable.')}',
+        );
+        return;
+      }
+      if (action == 'vision_status') {
+        final permission = await PermissionManagerService.instance;
+        await permission.refresh();
+        final camera = permission.permissions.where((p) => p.type == AppPermissionType.camera).firstOrNull;
+        await telegram.sendMessage(
+          chatId,
+          'JARVIS Eye: ${settings.jarvisEyeEnabled ? 'Enabled in settings' : 'Disabled'}\\n'
+          'Camera permission: ${camera?.isGranted == true ? 'Granted' : 'Not granted'}\\n'
+          'Camera capture must be started from the Android app.',
+        );
+        return;
+      }
+      if (action == 'recovery') {
+        final recovery = RecoveryEngine.instance;
+        await telegram.sendMessage(
+          chatId,
+          'Agent recovery status\\n'
+          'Repeating actions: ${recovery.isRepeatingActions}\\n'
+          'Screen stuck: ${recovery.isScreenStuck}\\n'
+          'Recovery recommended: ${recovery.shouldRecover}',
+        );
+        return;
+      }
+      if (action == 'identify_music' || action == 'ambient_scan') {
+        await telegram.sendMessage(
+          chatId,
+          'This feature uses live microphone/audio sensing. Start it directly from the JARVIS Android app so the microphone permission and active capture are visible on the device.',
+        );
+        return;
+      }
       if (action == 'screenshot') {
         final shot = await ScreenAutomationService.instance.takeScreenshotBase64();
         if (shot == null) {
