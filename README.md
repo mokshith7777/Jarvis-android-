@@ -28,7 +28,8 @@ GitHub **Packages is not used** for this project. APK distribution is via Releas
 - Optional local Termux worker.
 - User-driven Android app/screen workflows.
 - Local task history, settings, and optional indexing.
-- Optional integrations such as Telegram and Home Assistant.
+- Optional Telegram remote bridge with local one-time pairing and task-result delivery.
+- Optional integrations such as Home Assistant.
 
 These features may request sensitive permissions. Enable only features you use and review each permission before granting it.
 
@@ -76,6 +77,7 @@ Suggested topics: `android`, `flutter`, `dart`, `ai-assistant`, `voice-assistant
 - [Security report](SECURITY.md)
 - [Changelog](CHANGELOG.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [Telegram setup and troubleshooting](docs/TELEGRAM_SETUP.md)
 - [Issues](https://github.com/mokshith7777/Jarvis-android-/issues)
 
 ## License
