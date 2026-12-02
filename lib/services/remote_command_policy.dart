@@ -35,11 +35,10 @@ class RemoteCommandPolicy {
   /// Returns a user-safe explanation when an operation must be initiated on
   /// the Android device rather than through Telegram.
   static String? localOnlyReason(String command) {
-    final value = command.toLowerCase().replaceAll(RegExp(r'\\s+'), ' ').trim();
+    final value = command.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
     if (value.isEmpty) return null;
 
     const microphoneActions = [
-      'microphone',
       'record audio',
       'record sound',
       'start listening',
@@ -56,16 +55,17 @@ class RemoteCommandPolicy {
       'start voice recognition',
       'stop voice listening',
       'enable microphone',
+      'disable microphone',
       'turn on microphone',
       'turn off microphone',
+      'start microphone',
+      'microphone capture',
+      'access microphone',
     ];
     if (microphoneActions.any(value.contains) ||
-        RegExp(r'\\bmic\\b').hasMatch(value)) {
-      // A read-only status query does not start, stop, or record audio.
-      if (value.contains('status') &&
-          !microphoneActions.any((phrase) => value.contains(phrase))) {
-        return null;
-      }
+        (RegExp(r'\bmic\b').hasMatch(value) &&
+            RegExp(r'\b(enable|disable|start|stop|turn on|turn off|record|capture|access)\b')
+                .hasMatch(value))) {
       return 'Microphone and listening controls are device-only. Start or stop audio features directly in the JARVIS Android app.';
     }
 
@@ -98,6 +98,9 @@ class RemoteCommandPolicy {
       'open permission settings',
       'manage permissions',
       'change app permissions',
+      'enable accessibility',
+      'disable accessibility',
+      'accessibility settings',
     ];
     if (permissionActions.any(value.contains)) {
       return 'Android permission changes are device-only. Review and change permissions directly in Android Settings or the JARVIS app.';
@@ -127,7 +130,7 @@ class RemoteCommandPolicy {
     }
 
     value = value.replaceAll(
-      RegExp(r'https?://api\\.telegram\\.org/bot[^\\s]+', caseSensitive: false),
+      RegExp(r'https?://api\.telegram\.org/bot[^\s]+', caseSensitive: false),
       '[REDACTED TELEGRAM REQUEST]',
     );
     value = value.replaceAll(
@@ -136,12 +139,12 @@ class RemoteCommandPolicy {
     );
     value = value.replaceAll(
       RegExp(
-        r'\\b(?:sk-or-v1-[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9_-]{16,}|nvapi-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,})\\b',
+        r'\b(?:sk-or-v1-[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9_-]{16,}|nvapi-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,})\b',
       ),
       '[REDACTED API KEY]',
     );
     value = value.replaceAll(
-      RegExp(r'Bearer\\s+[A-Za-z0-9._~+/-]{16,}', caseSensitive: false),
+      RegExp(r'Bearer\s+[A-Za-z0-9._~+/-]{16,}', caseSensitive: false),
       'Bearer [REDACTED]',
     );
     return value;
