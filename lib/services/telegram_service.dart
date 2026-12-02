@@ -268,7 +268,9 @@ class TelegramService extends ChangeNotifier {
       if (authorized && onCallback != null) {
         await onCallback!(chatId, data, callbackId);
       } else if (callbackId.isNotEmpty) {
-        await answerCallbackQuery(callbackId, text: 'This chat is not authorized.');
+        // Acknowledge silently so unauthorized chats learn nothing about
+        // pairing or bridge ownership.
+        await answerCallbackQuery(callbackId);
       }
       if (updateId is int) {
         await SettingsService.instance.setTelegramUpdateOffset(updateId + 1);
