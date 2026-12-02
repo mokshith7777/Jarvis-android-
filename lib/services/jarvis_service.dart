@@ -111,6 +111,7 @@ class JarvisService extends ChangeNotifier {
   double get soundLevel => _soundLevel;
 
   bool _initialized = false;
+  bool _remoteCommandMode = false;
   bool _isInJarvisMode = false;
   bool get isInJarvisMode => _isInJarvisMode;
   bool _isAwake = false;
@@ -275,6 +276,7 @@ class JarvisService extends ChangeNotifier {
   /// Allows the user to ask follow-up questions or give consecutive commands
   /// without repeating the wake word.
   Future<void> _startFollowUpListening() async {
+    if (_remoteCommandMode) return;
     _followUpSilenceTimer?.cancel();
     _speechSilenceTimer?.cancel();
 
@@ -445,7 +447,7 @@ class JarvisService extends ChangeNotifier {
       _lastJarvisSpeech = msg;
       _statusMessage = 'STANDBY // SAY "HEY JARVIS"';
       notifyListeners();
-      await _voice.speak(msg);
+      await _speak(msg);
     } else {
       stopAlwaysOn();
       const msg = 'Always-On listening standby, sir.';
@@ -853,6 +855,35 @@ class JarvisService extends ChangeNotifier {
     }
   }
   /// Processes a voice command through JARVIS intelligence.
+  /// Runs the same JARVIS command router for a remote transport such as
+  /// Telegram without activating the phone microphone or speaking aloud.
+  /// Device actions still pass through the same service/permission checks.
+  Future<String> processRemoteCommand(String command) async {
+    if (_remoteCommandMode) {
+      return 'JARVIS is already processing a remote command. Please wait.';
+    }
+    _remoteCommandMode = true;
+    try {
+      await processCommand(command);
+      final result = _lastJarvisSpeech.trim();
+      return result.isEmpty ? 'Command processed. Check JARVIS task history for details.' : result;
+    } catch (error) {
+      final result = 'Command failed: $error';
+      _lastJarvisSpeech = result;
+      return result;
+    } finally {
+      _remoteCommandMode = false;
+    }
+  }
+
+  Future<void> _speak(String text) async {
+    if (_remoteCommandMode) {
+      _lastJarvisSpeech = text;
+      return;
+    }
+    await _voice.speak(text);
+  }
+
   Future<void> processCommand(String command) async {
     _wakeUp();
 
