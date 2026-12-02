@@ -413,6 +413,14 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
   }
 }
 
+Future<void> _telegramApprovePendingAction(String chatId) async {
+  final telegram = TelegramService.instance;
+  final result = await JarvisService.instance.approvePendingRemoteAction(chatId);
+  await telegram.sendMessage(chatId, result);
+  final shot = await ScreenAutomationService.instance.takeScreenshotBase64();
+  if (shot != null) await telegram.sendScreenshot(chatId, shot, caption: 'Approved action result');
+}
+
 void _wireTelegram(TaskExecutor executor, SettingsService settings) {
   final telegram = TelegramService.instance;
 
@@ -446,7 +454,7 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
       await telegram.sendMessage(chatId, 'Unknown command. Use /menu to open the JARVIS control center.');
       return;
     }
-    await _telegramRunCommand(chatId, text);
+    unawaited(_telegramRunCommand(chatId, text));
   };
 
   telegram.onCallback = (chatId, data, callbackId) async {
@@ -533,10 +541,7 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
       return;
     }
     if (data == 'approve:risky') {
-      final result = await JarvisService.instance.approvePendingRemoteAction(chatId);
-      await telegram.sendMessage(chatId, result);
-      final shot = await ScreenAutomationService.instance.takeScreenshotBase64();
-      if (shot != null) await telegram.sendScreenshot(chatId, shot, caption: 'Approved action result');
+      unawaited(_telegramApprovePendingAction(chatId));
       return;
     }
     if (data == 'reject:risky') {
@@ -687,8 +692,9 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
       if (command == null) {
         await telegram.sendMessage(chatId, 'This control is not available yet.');
       } else {
-        await _telegramRunCommand(chatId, command);
+        unawaited(_telegramRunCommand(chatId, command));
       }
+      return;
     }
   };
 
