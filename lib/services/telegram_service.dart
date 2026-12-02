@@ -362,7 +362,11 @@ class TelegramService extends ChangeNotifier {
     );
     return RemoteCommandPolicy.sanitizeOutboundText(
       sanitized,
-      secrets: [_token, SettingsService.instance.apiKey],
+      secrets: [
+        _token,
+        SettingsService.instance.apiKey,
+        SettingsService.instance.homeAssistantToken,
+      ],
     );
   }
 
@@ -380,7 +384,11 @@ class TelegramService extends ChangeNotifier {
     try {
       final safeText = RemoteCommandPolicy.sanitizeOutboundText(
         text,
-        secrets: [_token, SettingsService.instance.apiKey],
+        secrets: [
+        _token,
+        SettingsService.instance.apiKey,
+        SettingsService.instance.homeAssistantToken,
+      ],
       );
       await _callApi('sendMessage', body: {
         'chat_id': chatId,
@@ -420,7 +428,11 @@ class TelegramService extends ChangeNotifier {
     try {
       final safeText = RemoteCommandPolicy.sanitizeOutboundText(
         text,
-        secrets: [_token, SettingsService.instance.apiKey],
+        secrets: [
+        _token,
+        SettingsService.instance.apiKey,
+        SettingsService.instance.homeAssistantToken,
+      ],
       );
       await _callApi('editMessageText', body: {
         'chat_id': chatId,
@@ -456,7 +468,11 @@ class TelegramService extends ChangeNotifier {
         ..fields['chat_id'] = chatId
         ..fields['caption'] = RemoteCommandPolicy.sanitizeOutboundText(
           caption ?? 'JARVIS screenshot',
-          secrets: [_token, SettingsService.instance.apiKey],
+          secrets: [
+        _token,
+        SettingsService.instance.apiKey,
+        SettingsService.instance.homeAssistantToken,
+      ],
         )
         ..files.add(http.MultipartFile.fromBytes(
           'photo',
