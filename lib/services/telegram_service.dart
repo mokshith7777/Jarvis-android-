@@ -163,6 +163,18 @@ class TelegramService extends ChangeNotifier {
   Future<void> start() async {
     if (_running) return;
     await testConnection();
+    await _callApi('setMyCommands', body: {
+      'commands': [
+        {'command': 'menu', 'description': 'Open the JARVIS control center'},
+        {'command': 'status', 'description': 'Show live agent and device status'},
+        {'command': 'dashboard', 'description': 'Open the JARVIS dashboard'},
+        {'command': 'screenshot', 'description': 'Send a device screenshot'},
+        {'command': 'pause', 'description': 'Pause the active agent task'},
+        {'command': 'resume', 'description': 'Resume the active agent task'},
+        {'command': 'cancel', 'description': 'Cancel the active agent task'},
+        {'command': 'help', 'description': 'Show JARVIS bridge help'},
+      ],
+    });
 
     _running = true;
     _consecutiveErrors = 0;
