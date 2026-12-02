@@ -1,0 +1,150 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:jarvis_android/services/remote_command_policy.dart';
+
+void main() {
+  group('Telegram sender authorization', () {
+    test('authorizes only the paired private owner identity', () {
+      expect(
+        RemoteCommandPolicy.isAuthorizedPrivateSender(
+          chatId: '12345',
+          chatType: 'private',
+          senderId: '12345',
+          ownerChatId: '12345',
+          allowedChatIds: const [],
+        ),
+        isTrue,
+      );
+    });
+
+    test('allows an explicitly listed private chat with matching sender', () {
+      expect(
+        RemoteCommandPolicy.isAuthorizedPrivateSender(
+          chatId: '23456',
+          chatType: 'private',
+          senderId: '23456',
+          ownerChatId: '12345',
+          allowedChatIds: const ['23456'],
+        ),
+        isTrue,
+      );
+    });
+
+    test('rejects groups, sender/chat mismatches and unknown users', () {
+      bool allowed({
+        required String chatId,
+        required String chatType,
+        required String senderId,
+      }) =>
+          RemoteCommandPolicy.isAuthorizedPrivateSender(
+            chatId: chatId,
+            chatType: chatType,
+            senderId: senderId,
+            ownerChatId: '12345',
+            allowedChatIds: const [],
+          );
+
+      expect(
+        allowed(chatId: '-100123', chatType: 'supergroup', senderId: '12345'),
+        isFalse,
+      );
+      expect(
+        allowed(chatId: '12345', chatType: 'private', senderId: '99999'),
+        isFalse,
+      );
+      expect(
+        allowed(chatId: '99999', chatType: 'private', senderId: '99999'),
+        isFalse,
+      );
+      expect(
+        RemoteCommandPolicy.isPrivateSelfChat(
+          chatId: '12345',
+          chatType: 'group',
+          senderId: '12345',
+        ),
+        isFalse,
+      );
+    });
+  });
+
+  group('Remote device privacy policy', () {
+    test('blocks microphone activation, listening and audio capture', () {
+      for (final command in [
+        'enable microphone',
+        'start listening',
+        'record audio',
+        'identify this song',
+        'scan ambient sound',
+        'stop voice listening',
+      ]) {
+        expect(
+          RemoteCommandPolicy.localOnlyReason(command),
+          isNotNull,
+          reason: command,
+        );
+      }
+    });
+
+    test('blocks camera capture and camera-based tools', () {
+      for (final command in [
+        'open camera',
+        'take a photo',
+        'capture image',
+        'run JARVIS Eye',
+        'start Optical Solver',
+      ]) {
+        expect(
+          RemoteCommandPolicy.localOnlyReason(command),
+          isNotNull,
+          reason: command,
+        );
+      }
+    });
+
+    test('blocks permission changes but allows read-only status queries', () {
+      expect(
+        RemoteCommandPolicy.localOnlyReason('grant camera permission'),
+        isNotNull,
+      );
+      expect(
+        RemoteCommandPolicy.localOnlyReason('open permission settings'),
+        isNotNull,
+      );
+      expect(
+        RemoteCommandPolicy.localOnlyReason('show microphone status'),
+        isNull,
+      );
+      expect(
+        RemoteCommandPolicy.localOnlyReason('show camera status'),
+        isNull,
+      );
+    });
+  });
+
+  group('Telegram outbound secret redaction', () {
+    test('redacts configured secrets and common provider token formats', () {
+      const configuredSecret = 'private-configured-secret-123';
+      const botToken = 'bot123456:abcdefghijklmnopqrstuvwxyzABCDE';
+      const apiKey = 'sk-abcdefghijklmnopqrstuvwxyz123456';
+      const bearer = 'Bearer abcdefghijklmnopqrstuvwxyz123456';
+
+      final result = RemoteCommandPolicy.sanitizeOutboundText(
+        'configured=$configuredSecret bot=$botToken key=$apiKey auth=$bearer',
+        secrets: const [configuredSecret],
+      );
+
+      expect(result, isNot(contains(configuredSecret)));
+      expect(result, isNot(contains(botToken)));
+      expect(result, isNot(contains(apiKey)));
+      expect(result, isNot(contains(bearer)));
+      expect(result, contains('[REDACTED]'));
+    });
+
+    test('redacts Telegram API request URLs', () {
+      final result = RemoteCommandPolicy.sanitizeOutboundText(
+        'Request failed: https://api.telegram.org/bot123456:abcdefghijklmnopqrstuvwxyzABCDE/getMe',
+      );
+      expect(result, isNot(contains('abcdefghijklmnopqrstuvwxyzABCDE')));
+      expect(result, contains('[REDACTED TELEGRAM REQUEST]'));
+    });
+  });
+}
