@@ -61,7 +61,7 @@ class RemoteCommandPolicy {
     ];
     final isReadOnlyStatusQuery = value.contains('status') &&
         !deviceActionVerbs.any(
-          (verb) => RegExp(r'\\b' + RegExp.escape(verb) + r'\\b')
+          (verb) => RegExp(r'\b' + RegExp.escape(verb) + r'\b')
               .hasMatch(value),
         );
     final mentionsDeviceControl =
