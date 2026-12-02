@@ -22,8 +22,9 @@ A limited pattern scan was performed on 15 high-risk text/config files in the cu
 
 - Release builds do not fall back to the Android debug signing key.
 - CI can build a debug-signed testing APK when the private release key is not configured; that artifact must not be treated as production.
-- Publishing is tag-based, requires signing secrets, checks the tag against the app version, and refuses to overwrite an existing release.
-- Existing public v3.3.1 APK is debug-signed and for testing only.
+- Publishing is tag-based and requires private signing secrets plus the pinned `JARVIS_RELEASE_CERT_SHA256` certificate fingerprint. CI verifies package/version identity and refuses to publish when the signer does not match the pinned certificate.
+- Existing public v3.3.1 APK is debug-signed and for testing only; it is not a production signing baseline.
+- Debug and signed-but-unverified workflow artifacts are test-only and cannot be published as production Releases.
 - Configure private signing material only in protected repository secrets; never commit keystore files or passwords.
 
 ### High: Termux worker caller authentication
@@ -70,7 +71,7 @@ The token uses secure storage with migration from the legacy SharedPreferences v
 
 ## Before any production release
 
-- [ ] Configure and protect private release-signing secrets; verify certificate fingerprint.
+- [ ] Configure and protect private release-signing secrets; set `JARVIS_RELEASE_CERT_SHA256` to the approved 64-hex SHA-256 signer fingerprint and verify it matches the app identity that must receive updates.
 - [ ] Add worker authentication/pairing and tighten endpoint access.
 - [ ] Complete SSRF/DNS rebinding defenses.
 - [ ] Restrict cleartext networking.

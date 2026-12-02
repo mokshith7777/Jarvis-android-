@@ -33,6 +33,7 @@ jobs:
       artifact_name: ${{ steps.verify.outputs.artifact_name }}
       sha256: ${{ steps.verify.outputs.sha256 }}
       release_signed: ${{ steps.signing.outputs.signed }}
+      release_verified: ${{ steps.verify.outputs.release_verified }}
       apk_signed: ${{ steps.verify.outputs.signed }}
     runs-on: ubuntu-latest
     steps:
@@ -110,6 +111,8 @@ jobs:
 
       - name: Verify APK identity and signature
         id: verify
+        env:
+          EXPECTED_CERT_SHA256: ${{ secrets.JARVIS_RELEASE_CERT_SHA256 }}
         shell: bash
         run: |
           set -euo pipefail
@@ -136,13 +139,40 @@ jobs:
           test "$VERSION_NAME" = "$PUBSPEC_VERSION"
           test "$VERSION_CODE" = "$PUBSPEC_CODE"
           RELEASE_SIGNED="${{ steps.signing.outputs.signed }}"
-          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          SIGNATURE_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
+          printf '%s\n' "$SIGNATURE_OUTPUT"
+          CERT_SHA256="$(printf '%s\n' "$SIGNATURE_OUTPUT" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          if [[ ! "$CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "Could not read a valid APK signer SHA-256 certificate fingerprint." >&2
+            exit 1
+          fi
+          echo "APK signer certificate SHA-256: $CERT_SHA256"
+          RELEASE_VERIFIED="false"
+          if [[ "$RELEASE_SIGNED" == "true" ]]; then
+            EXPECTED_CERT="$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+            if [[ -z "$EXPECTED_CERT" ]]; then
+              echo "JARVIS_RELEASE_CERT_SHA256 is missing; signed artifact will not be published as a production update."
+            elif [[ ! "$EXPECTED_CERT" =~ ^[0-9a-f]{64}$ ]]; then
+              echo "JARVIS_RELEASE_CERT_SHA256 must contain a 64-character SHA-256 fingerprint." >&2
+              exit 1
+            elif [[ "$CERT_SHA256" != "$EXPECTED_CERT" ]]; then
+              echo "APK signer fingerprint does not match JARVIS_RELEASE_CERT_SHA256." >&2
+              exit 1
+            else
+              RELEASE_VERIFIED="true"
+              echo "Release signing identity matches the pinned certificate."
+            fi
+          fi
           SHA256="$(sha256sum "$APK" | awk '{print $1}')"
           mkdir -p dist
-          if [[ "$RELEASE_SIGNED" == "true" ]]; then
+          if [[ "$RELEASE_SIGNED" == "true" && "$RELEASE_VERIFIED" == "true" ]]; then
             APK_NAME="JARVIS-PRO-v${VERSION_NAME}.apk"
             ARTIFACT_NAME="jarvis-pro-${VERSION_NAME}-release-apk"
-            echo "APK mode: release-signed"
+            echo "APK mode: release-signed and certificate-pinned"
+          elif [[ "$RELEASE_SIGNED" == "true" ]]; then
+            APK_NAME="JARVIS-PRO-v${VERSION_NAME}-signed-unverified.apk"
+            ARTIFACT_NAME="jarvis-pro-${VERSION_NAME}-signed-unverified-apk"
+            echo "APK mode: signed but identity not pinned; not a production update"
           else
             APK_NAME="JARVIS-PRO-v${VERSION_NAME}-debug.apk"
             ARTIFACT_NAME="jarvis-pro-${VERSION_NAME}-debug-apk"
@@ -154,7 +184,8 @@ jobs:
           echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
           echo "artifact_name=$ARTIFACT_NAME" >> "$GITHUB_OUTPUT"
           echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
-          echo "signed=$RELEASE_SIGNED" >> "$GITHUB_OUTPUT"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+          echo "release_verified=$RELEASE_VERIFIED" >> "$GITHUB_OUTPUT"
           echo "APK SHA-256: $SHA256"
 
       - name: Upload verified APK artifact
@@ -167,7 +198,7 @@ jobs:
 
   publish:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v') && needs.build.outputs.release_signed == 'true'
+    if: startsWith(github.ref, 'refs/tags/v') && needs.build.outputs.release_signed == 'true' && needs.build.outputs.release_verified == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
