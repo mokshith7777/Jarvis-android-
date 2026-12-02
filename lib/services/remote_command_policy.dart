@@ -66,7 +66,7 @@ class RemoteCommandPolicy {
         );
     final mentionsDeviceControl =
         value.contains('microphone') ||
-        RegExp(r'\\bmic\\b').hasMatch(value) ||
+        RegExp(r'\bmic\b').hasMatch(value) ||
         value.contains('camera') ||
         value.contains('permission') ||
         value.contains('sound radar');
