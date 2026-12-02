@@ -908,6 +908,8 @@ class JarvisService extends ChangeNotifier {
     }
     _remoteCommandMode = true;
     _remoteTelegramChatId = telegramChatId;
+    if (telegramChatId != null) rejectPendingRemoteAction(telegramChatId);
+    _lastJarvisSpeech = '';
     try {
       await processCommand(command);
       final result = _lastJarvisSpeech.trim();
