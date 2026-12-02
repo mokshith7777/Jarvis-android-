@@ -131,13 +131,13 @@ Future<void> _telegramShowMenu(String chatId, String section) async {
       break;
     case 'voice':
       title = '🎙 VOICE & SPEECH\n'
-          'Voice recognition and microphone capture remain controlled by Android permissions and the local app. Telegram cannot silently turn on the microphone.\n'
+          'Microphone capture and listening start/stop controls are device-only. Telegram can show status and configure voice output.\n'
           'Voice profile: ${settings.jarvisVoice}\n'
           'Neural voice: ${settings.useNeuralVoice ? 'Enabled' : 'Disabled'}\n'
           'Voice feedback: ${settings.voiceFeedback ? 'Enabled' : 'Disabled'}\n'
           'Always-on: ${settings.jarvisAlwaysOn ? 'Enabled' : 'Disabled'}';
       rows = [
-        [['Voice status', 'run:voice_status'], ['Stop voice listening', 'run:voice_stop']],
+        [['Voice status', 'run:voice_status']],
         [['Paul', 'voice:paul'], ['Friday', 'voice:friday'], ['Stark', 'voice:stark']],
         [['Kip', 'voice:kip'], ['Cortana', 'voice:cortana']],
         [['Toggle voice feedback', 'toggle:voice_feedback'], ['Toggle neural voice', 'toggle:neural_voice']],
@@ -666,7 +666,6 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
         'torch_on': 'turn on the flashlight',
         'torch_off': 'turn off the flashlight',
         'voice_status': 'show voice assistant and microphone status without starting microphone capture',
-        'voice_stop': 'stop voice listening',
         'list_skills': 'list my learned skills',
         'morning_briefing': 'run my morning briefing',
         'evening_routine': 'run my evening routine',
