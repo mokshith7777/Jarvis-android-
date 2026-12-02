@@ -57,6 +57,8 @@ Send `/menu` to open the inline-button control center. It is designed to mirror 
 | Security & Sensors | Sentry, network audit, diagnostics, sound radar and airspace radar |
 | Media & Creation | Local worker image generation, storyboard/video and media editing when configured |
 | Local Worker | Worker health and supported local processing tasks |
+| More Agent Modules | Air gestures, charging telemetry, commute/traffic, airspace radar, floating copilot, Code Black, Polyglot Diplomat, form filling, storage and automatic recovery status |
+| Proactive Assistant | Morning, night, study, task-review, meeting and battery notification preferences |
 
 You can also send ordinary natural-language messages. The Telegram bridge forwards them to the same JARVIS command router used by the Android app rather than maintaining a separate command brain.
 
@@ -71,9 +73,9 @@ You can also send ordinary natural-language messages. The Telegram bridge forwar
 | `/resume` | Resume a paused task |
 | `/cancel`, `/stop` | Cancel the active task |
 
-High-risk agent actions display an approval prompt in Telegram. Approval is bound to the pending action and expires after two minutes. A rejected or expired action is not executed. Telegram cannot silently enable microphone capture or grant Android permissions; those require direct interaction with the device.
+High-risk agent actions display an approval prompt in Telegram. Approval is bound to the pending action and expires after two minutes. A rejected or expired action is not executed. Telegram cannot silently enable microphone capture or grant Android permissions; those require direct interaction with the device. Live audio sensing, camera capture and some overlay/system UI workflows must be started or approved locally.
 
-Task results and screenshots are returned to the originating private chat when available.
+Task results and screenshots are returned to the originating private chat when available. Memory and task-history deletion use a separate second confirmation in Telegram.
 
 ## 5. Optional additional chats
 
