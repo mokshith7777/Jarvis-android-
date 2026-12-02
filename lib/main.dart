@@ -451,7 +451,7 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
     }
     if (lower.startsWith('/model ')) {
       final model = text.substring(7).trim();
-      if (model.isEmpty || model.length > 128 || model.contains('\\n')) {
+      if (model.isEmpty || model.length > 128 || model.contains('\n')) {
         await telegram.sendMessage(chatId, 'Usage: /model MODEL_NAME (maximum 128 characters).');
       } else {
         await settings.setModel(model);
