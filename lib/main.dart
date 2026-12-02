@@ -8,7 +8,6 @@ import 'app.dart';
 import 'overlay/overlay_app.dart';
 import 'services/calendar_reminder_service.dart';
 import 'services/app_usage_service.dart';
-import 'services/calendar_reminder_service.dart';
 import 'services/connector_hub_service.dart';
 import 'services/conversational_memory_service.dart';
 import 'services/notes_knowledge_service.dart';
@@ -25,7 +24,6 @@ import 'services/sentry_service.dart';
 import 'services/settings_service.dart';
 import 'services/task_executor.dart';
 import 'services/telegram_service.dart';
-import 'services/todo_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
