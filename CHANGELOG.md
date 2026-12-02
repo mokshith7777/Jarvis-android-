@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-03 — Telegram bridge setup and pairing rework
+
+- Added Telegram token validation using `getMe` and a webhook compatibility check before polling.
+- Replaced undocumented auto-pairing expectations with a locally generated, one-time six-digit owner pairing code that expires after five minutes.
+- Restricted owner pairing to private chats; unauthorized chats cannot execute tasks.
+- Added explicit connection status, bot identity, test-connection, and pairing controls to JARVIS Settings.
+- Added `/start` and `/help` responses plus a documented setup, pairing, and troubleshooting guide.
+- Clarified that this integration polls Telegram from the Android app process and does not currently invoke the Termux Codex CLI or MCP bridge.
+- Kept the existing main branch unchanged; changes are isolated on `feature/telegram-setup-rework`.
+
 ## 2026-11-21 — Security review and CI publishing hardening
 
 - Fixed Gradle wrapper distribution URL parsing; wrapper verification passed in an earlier CI run, but the latest CI run failed on a Dart syntax error that has since been corrected.
