@@ -57,9 +57,9 @@ class RemoteCommandPolicy {
       'activate wake word',
       'listen to the room',
       'what do you hear',
-      'sound radar',
       'ambient sound',
       'identify this song',
+      'identify music',
       'what song is playing',
       'voice capture',
       'start voice recognition',
@@ -75,7 +75,8 @@ class RemoteCommandPolicy {
     final mentionsMicrophone =
         value.contains('microphone') || RegExp(r'\bmic\b').hasMatch(value);
     if (microphoneActions.any(value.contains) ||
-        (mentionsMicrophone && !value.contains('status'))) {
+        (mentionsMicrophone && !value.contains('status')) ||
+        (value.contains('sound radar') && !value.contains('status'))) {
       return 'Microphone and listening controls are device-only. Start or stop audio features directly in the JARVIS Android app.';
     }
 
