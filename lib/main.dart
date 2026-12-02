@@ -378,7 +378,7 @@ Future<void> _telegramShowMenu(String chatId, String section) async {
       break;
     case 'help':
       title = '❔ JARVIS TELEGRAM HELP\n'
-          '/menu — feature control center\n/status — live status\n/screenshot — current screen\n/pause, /resume, /cancel — agent controls\n'
+          '/menu — feature control center\n/status — live status\n/screenshot — current screen\n/pause, /resume, /cancel — agent controls\n/model MODEL_NAME — set active model\n'
           'Send a natural-language request to use JARVIS capabilities. Use the menus for feature-specific controls.\n'
           'Telegram controls the Android app runtime; it is not an independent cloud agent.';
       rows = [[['🏠 Main menu', 'menu:home']]];
