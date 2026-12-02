@@ -108,7 +108,10 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
   };
 
   if (settings.telegramEnabled) {
-    unawaited(telegram.start());
+    unawaited(telegram.start().catchError((Object error) {
+      // Avoid logging credentials or Telegram request URLs during startup.
+      debugPrint('JARVIS Telegram bridge did not start. Check Settings.');
+    }));
   }
 }
 
