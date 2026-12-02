@@ -455,7 +455,7 @@ class JarvisService extends ChangeNotifier {
       _lastJarvisSpeech = msg;
       _statusMessage = 'READY // TAP TO TALK';
       notifyListeners();
-      await _voice.speak(msg);
+      await _speak(msg);
     }
   }
 
@@ -479,7 +479,7 @@ class JarvisService extends ChangeNotifier {
     _phase = JarvisPhase.speaking;
     _statusMessage = 'EXECUTIVE BRIEFING // READY';
     notifyListeners();
-    await _voice.speak(greeting);
+    await _speak(greeting);
     _standDown();
   }
 
@@ -495,7 +495,7 @@ class JarvisService extends ChangeNotifier {
     _phase = JarvisPhase.speaking;
     notifyListeners();
 
-    await _voice.speak(suggestion.spokenPrompt);
+    await _speak(suggestion.spokenPrompt);
 
     if (SettingsService.instance.proactiveVoiceConfirmationEnabled) {
       _wakeUp();
@@ -714,7 +714,7 @@ class JarvisService extends ChangeNotifier {
         _lastJarvisSpeech = ack;
         _phase = JarvisPhase.speaking;
         notifyListeners();
-        await _voice.speak(ack);
+        await _speak(ack);
 
         await processCommand(suggestion.actionGoal);
         return;
@@ -724,7 +724,7 @@ class JarvisService extends ChangeNotifier {
         const ack = 'Understood, sir. Standing by.';
         _lastJarvisSpeech = ack;
         notifyListeners();
-        await _voice.speak(ack);
+        await _speak(ack);
         _standDown();
         return;
       }
@@ -807,7 +807,7 @@ class JarvisService extends ChangeNotifier {
       const speech = 'Aborting task immediately, sir.';
       _lastJarvisSpeech = speech;
       notifyListeners();
-      await _voice.speak(speech);
+      await _speak(speech);
     } else {
       await _voice.stopSpeaking();
       _phase = JarvisPhase.idle;
@@ -846,12 +846,12 @@ class JarvisService extends ChangeNotifier {
       } else { return false; }
       await index.indexDocument(source: 'conversation', packageName: 'jarvis', content: 'JARVIS: ' + _lastJarvisSpeech);
       _phase = JarvisPhase.speaking; _statusMessage = 'LOCAL INDEX AI // COMPLETE'; notifyListeners();
-      await _voice.speak(_lastJarvisSpeech);
+      await _speak(_lastJarvisSpeech);
       return true;
     } catch (error) {
       _lastJarvisSpeech = 'The local worker could not complete that request: ' + error.toString();
       _phase = JarvisPhase.speaking; _statusMessage = 'LOCAL WORKER UNAVAILABLE'; notifyListeners();
-      await _voice.speak(_lastJarvisSpeech);
+      await _speak(_lastJarvisSpeech);
       return true;
     }
   }
@@ -935,7 +935,7 @@ class JarvisService extends ChangeNotifier {
           ? 'STANDBY // SAY "HEY JARVIS"'
           : 'READY // TAP TO TALK';
       notifyListeners();
-      await _voice.speak(reply);
+      await _speak(reply);
       return;
     }
 
@@ -958,7 +958,7 @@ class JarvisService extends ChangeNotifier {
       _phase = JarvisPhase.speaking;
       _statusMessage = 'FORM AUTOFILL COMPLETE';
       notifyListeners();
-      await _voice.speak(result);
+      await _speak(result);
       await _startFollowUpListening();
       return;
     }
@@ -977,7 +977,7 @@ class JarvisService extends ChangeNotifier {
       _phase = JarvisPhase.speaking;
       _statusMessage = 'ALWAYS-ON RECEPTORS ACTIVE';
       notifyListeners();
-      await _voice.speak(reply);
+      await _speak(reply);
       return;
     }
 
@@ -992,7 +992,7 @@ class JarvisService extends ChangeNotifier {
       _phase = JarvisPhase.speaking;
       _statusMessage = 'READY // TAP TO TALK';
       notifyListeners();
-      await _voice.speak(reply);
+      await _speak(reply);
       return;
     }
 
@@ -1016,7 +1016,7 @@ class JarvisService extends ChangeNotifier {
       _phase = JarvisPhase.speaking;
       _statusMessage = 'SELF-EVOLUTION COMPLETE';
       notifyListeners();
-      await _voice.speak(reply);
+      await _speak(reply);
       await _startFollowUpListening();
       return;
     }
@@ -1034,7 +1034,7 @@ class JarvisService extends ChangeNotifier {
       _phase = JarvisPhase.speaking;
       _statusMessage = 'MULTI-TASK DECOUPLER ACTIVE';
       notifyListeners();
-      await _voice.speak(reply);
+      await _speak(reply);
       return;
     }
 
@@ -1054,7 +1054,7 @@ class JarvisService extends ChangeNotifier {
         _phase = JarvisPhase.speaking;
         _statusMessage = 'MACRO CODIFIED';
         notifyListeners();
-        await _voice.speak(reply);
+        await _speak(reply);
         await _startFollowUpListening();
         return;
       }
@@ -1072,7 +1072,7 @@ class JarvisService extends ChangeNotifier {
       _phase = JarvisPhase.speaking;
       _statusMessage = 'RECORDING MACRO: ${macroGoal.toUpperCase()}';
       notifyListeners();
-      await _voice.speak(reply);
+      await _speak(reply);
       if (_shouldListenContinuously) _standDown();
       return;
     }
@@ -1088,14 +1088,14 @@ class JarvisService extends ChangeNotifier {
         _phase = JarvisPhase.speaking;
         _statusMessage = 'REPLAYING MACRO: ${match.goal.toUpperCase()}';
         notifyListeners();
-        await _voice.speak(reply);
+        await _speak(reply);
         await MacroRecorderService.instance.replaySkill(match);
       } else {
         final reply = 'I could not find a recorded macro matching "$macroName", sir.';
         _lastJarvisSpeech = reply;
         _phase = JarvisPhase.speaking;
         notifyListeners();
-        await _voice.speak(reply);
+        await _speak(reply);
       }
       await _startFollowUpListening();
       return;
@@ -1116,14 +1116,14 @@ class JarvisService extends ChangeNotifier {
       _lastJarvisSpeech = ack;
       _phase = JarvisPhase.speaking;
       notifyListeners();
-      await _voice.speak(ack);
+      await _speak(ack);
 
       final result = await VisionPerceptionService.instance.inspectOpticalSnapshot(customPrompt: trimmed);
       _lastJarvisSpeech = result.spokenSummary;
       _phase = JarvisPhase.speaking;
       _statusMessage = 'OPTICAL SCAN COMPLETE';
       notifyListeners();
-      await _voice.speak(result.spokenSummary);
+      await _speak(result.spokenSummary);
       await _startFollowUpListening();
       return;
     }
@@ -1147,7 +1147,7 @@ class JarvisService extends ChangeNotifier {
       _phase = JarvisPhase.speaking;
       _statusMessage = 'SMART HOME ACTIVE';
       notifyListeners();
-      await _voice.speak(reply);
+      await _speak(reply);
       await _startFollowUpListening();
       return;
     }
@@ -1173,7 +1173,7 @@ class JarvisService extends ChangeNotifier {
       _phase = JarvisPhase.speaking;
       _statusMessage = 'COMMUTE REPORT';
       notifyListeners();
-      await _voice.speak(commute.spokenSummary);
+      await _speak(commute.spokenSummary);
       await _startFollowUpListening();
       return;
     }
@@ -1196,7 +1196,7 @@ class JarvisService extends ChangeNotifier {
       _lastJarvisSpeech = ack;
       _phase = JarvisPhase.speaking;
       notifyListeners();
-      await _voice.speak(ack);
+      await _speak(ack);
 
       _phase = JarvisPhase.thinking;
       _statusMessage = 'SYNTHESIZING EXECUTIVE BRIEFING';
@@ -1207,7 +1207,7 @@ class JarvisService extends ChangeNotifier {
       _phase = JarvisPhase.speaking;
       _statusMessage = 'ARTICLE SUMMARY READY';
       notifyListeners();
-      await _voice.speak(summary);
+      await _speak(summary);
       await _startFollowUpListening();
       return;
     }
@@ -1297,7 +1297,7 @@ class JarvisService extends ChangeNotifier {
       _phase = JarvisPhase.speaking;
       _statusMessage = 'CREATOR // mokshith';
       notifyListeners();
-      await _voice.speak(reply);
+      await _speak(reply);
       await _startFollowUpListening();
       return;
     }
@@ -1329,7 +1329,7 @@ class JarvisService extends ChangeNotifier {
       _lastJarvisSpeech = reply;
       _phase = JarvisPhase.speaking;
       notifyListeners();
-      await _voice.speak(reply);
+      await _speak(reply);
       await _startFollowUpListening();
       return;
     }
@@ -1351,7 +1351,7 @@ class JarvisService extends ChangeNotifier {
       _lastJarvisSpeech = reply;
       _phase = JarvisPhase.speaking;
       notifyListeners();
-      await _voice.speak(reply);
+      await _speak(reply);
       await _startFollowUpListening();
       return;
     }
@@ -1378,7 +1378,7 @@ class JarvisService extends ChangeNotifier {
       _lastJarvisSpeech = reply;
       _phase = JarvisPhase.speaking;
       notifyListeners();
-      await _voice.speak(reply);
+      await _speak(reply);
       await _startFollowUpListening();
       return;
     }
@@ -1397,7 +1397,7 @@ class JarvisService extends ChangeNotifier {
       _lastJarvisSpeech = reply;
       _phase = JarvisPhase.speaking;
       notifyListeners();
-      await _voice.speak(reply);
+      await _speak(reply);
       await _startFollowUpListening();
       return;
     }
@@ -1444,7 +1444,7 @@ class JarvisService extends ChangeNotifier {
       _lastJarvisSpeech = reply;
       _phase = JarvisPhase.speaking;
       notifyListeners();
-      await _voice.speak(reply);
+      await _speak(reply);
       await _startFollowUpListening();
       return;
     }
@@ -1467,7 +1467,7 @@ class JarvisService extends ChangeNotifier {
       _lastJarvisSpeech = reply;
       _phase = JarvisPhase.speaking;
       notifyListeners();
-      await _voice.speak(reply);
+      await _speak(reply);
       await _startFollowUpListening();
       return;
     }
@@ -1484,7 +1484,7 @@ class JarvisService extends ChangeNotifier {
       _lastJarvisSpeech = ack;
       _phase = JarvisPhase.speaking;
       notifyListeners();
-      final ackFuture = _voice.speak(ack);
+      final ackFuture = _speak(ack);
       final dumpFuture = MultiTaskDecouplerService.instance.processBrainDump(trimmed);
       await ackFuture;
       final summary = await dumpFuture;
@@ -1492,7 +1492,7 @@ class JarvisService extends ChangeNotifier {
       _phase = JarvisPhase.speaking;
       _statusMessage = 'MULTI-TASK EXECUTION COMPLETE';
       notifyListeners();
-      await _voice.speak(summary);
+      await _speak(summary);
       await _startFollowUpListening();
       return;
     }
@@ -1516,7 +1516,7 @@ class JarvisService extends ChangeNotifier {
       _lastJarvisSpeech = ack;
       _phase = JarvisPhase.speaking;
       notifyListeners();
-      final ackFuture = _voice.speak(ack);
+      final ackFuture = _speak(ack);
       final solveFuture = OpticalSolverService.instance.pointAndSolve(customQuery: trimmed);
       await ackFuture;
       final res = await solveFuture;
@@ -1524,7 +1524,7 @@ class JarvisService extends ChangeNotifier {
       _phase = JarvisPhase.speaking;
       _statusMessage = 'TARGET RESOLVED';
       notifyListeners();
-      await _voice.speak(res.spokenSummary);
+      await _speak(res.spokenSummary);
       await _startFollowUpListening();
       return;
     }
@@ -1548,7 +1548,7 @@ class JarvisService extends ChangeNotifier {
       _lastJarvisSpeech = ack;
       _phase = JarvisPhase.speaking;
       notifyListeners();
-      final ackFuture = _voice.speak(ack);
+      final ackFuture = _speak(ack);
       final auditFuture = NetworkAuditService.instance.getSpokenAuditReport();
       await ackFuture;
       final report = await auditFuture;
@@ -1556,7 +1556,7 @@ class JarvisService extends ChangeNotifier {
       _phase = JarvisPhase.speaking;
       _statusMessage = 'NETWORK AUDIT COMPLETE';
       notifyListeners();
-      await _voice.speak(report);
+      await _speak(report);
       await _startFollowUpListening();
       return;
     }
@@ -1583,7 +1583,7 @@ class JarvisService extends ChangeNotifier {
       _phase = JarvisPhase.speaking;
       _statusMessage = 'TELEMETRY NOMINAL';
       notifyListeners();
-      await _voice.speak(specs);
+      await _speak(specs);
       await _startFollowUpListening();
       return;
     }
@@ -1604,7 +1604,7 @@ class JarvisService extends ChangeNotifier {
       _phase = JarvisPhase.speaking;
       _statusMessage = 'APPS INDEXED';
       notifyListeners();
-      await _voice.speak(appsSpoken);
+      await _speak(appsSpoken);
       await _startFollowUpListening();
       return;
     }
@@ -1626,7 +1626,7 @@ class JarvisService extends ChangeNotifier {
       _phase = JarvisPhase.speaking;
       _statusMessage = 'USAGE STATS COMPLETE';
       notifyListeners();
-      await _voice.speak(usageSpoken);
+      await _speak(usageSpoken);
       await _startFollowUpListening();
       return;
     }
@@ -1653,7 +1653,7 @@ class JarvisService extends ChangeNotifier {
       _phase = JarvisPhase.speaking;
       _statusMessage = 'ACOUSTIC SCAN COMPLETE';
       notifyListeners();
-      await _voice.speak(result);
+      await _speak(result);
       await _startFollowUpListening();
       return;
     }
@@ -1677,7 +1677,7 @@ class JarvisService extends ChangeNotifier {
       _phase = JarvisPhase.speaking;
       _statusMessage = 'STORAGE INDEXED';
       notifyListeners();
-      await _voice.speak(reply);
+      await _speak(reply);
       await _startFollowUpListening();
       return;
     }
@@ -1728,7 +1728,7 @@ Mastering the boundless road.
       _phase = JarvisPhase.speaking;
       _statusMessage = 'STORAGE FILE CREATED';
       notifyListeners();
-      await _voice.speak(reply);
+      await _speak(reply);
       await _startFollowUpListening();
       return;
     }
@@ -1748,7 +1748,7 @@ Mastering the boundless road.
       _phase = JarvisPhase.speaking;
       _statusMessage = 'INSTALLING: ${targetApp.toUpperCase()}';
       notifyListeners();
-      await _voice.speak(ack);
+      await _speak(ack);
 
       // Open Play Store directly to the app search/details
       try {
@@ -1775,13 +1775,13 @@ Mastering the boundless road.
         _lastJarvisSpeech = doneSpeech;
         _statusMessage = 'INSTALLATION INITIATED';
         notifyListeners();
-        await _voice.speak(doneSpeech);
+        await _speak(doneSpeech);
       } else {
         final standDownSpeech = 'Play Store is open for $targetApp. Tap Install or let me know if you need assistance.';
         _lastJarvisSpeech = standDownSpeech;
         _statusMessage = 'PLAY STORE READY';
         notifyListeners();
-        await _voice.speak(standDownSpeech);
+        await _speak(standDownSpeech);
       }
       await _startFollowUpListening();
       return;
@@ -1803,7 +1803,7 @@ Mastering the boundless road.
           _phase = JarvisPhase.speaking;
           _statusMessage = 'LAUNCHING: ${appName.toUpperCase()}';
           notifyListeners();
-          await _voice.speak(ack);
+          await _speak(ack);
           await _startFollowUpListening();
           return;
         }
@@ -1851,7 +1851,7 @@ Mastering the boundless road.
       // Suppress background speech recognition so it yields audio focus to YouTube/Spotify
       await _voice.notifyMediaPlaybackStarted(duration: const Duration(seconds: 60));
 
-      await _voice.speak(ack);
+      await _speak(ack);
 
       // Attempt 1: Fetch exact top YouTube video ID so it starts playing immediately!
       final videoId = await _resolveTopYouTubeVideoId(songQuery);
@@ -1926,7 +1926,7 @@ Mastering the boundless road.
       notifyListeners();
 
       // Concurrently speak acknowledgment and fetch multi-source web/encyclopedic records
-      final speakAckFuture = _voice.speak(ack);
+      final speakAckFuture = _speak(ack);
       final searchFuture = JarvisToolsService.instance.searchWeb(topic.isNotEmpty ? topic : trimmed);
       final searchResult = await searchFuture;
 
@@ -1952,7 +1952,7 @@ Mastering the boundless road.
       _phase = JarvisPhase.speaking;
       _statusMessage = 'EXPLANATION COMPLETE';
       notifyListeners();
-      await _voice.speak(answer);
+      await _speak(answer);
 
       // Record in conversational history and memory
       _dialogHistory.add({'role': 'user', 'content': trimmed});
@@ -1981,7 +1981,7 @@ Mastering the boundless road.
         _lastJarvisSpeech = matchedWf.spokenConfirmation;
         _statusMessage = '${matchedWf.name.toUpperCase()} ACTIVE';
         notifyListeners();
-        await _voice.speak(matchedWf.spokenConfirmation);
+        await _speak(matchedWf.spokenConfirmation);
         await _startFollowUpListening();
         return;
       }
@@ -2002,7 +2002,7 @@ Mastering the boundless road.
       _phase = JarvisPhase.speaking;
       _statusMessage = 'SYSTEMS NOMINAL';
       notifyListeners();
-      await _voice.speak(delivery);
+      await _speak(delivery);
       await _startFollowUpListening();
       return;
     }
@@ -2026,7 +2026,7 @@ Mastering the boundless road.
       _lastJarvisSpeech = reply;
       _phase = JarvisPhase.speaking;
       notifyListeners();
-      await _voice.speak(reply);
+      await _speak(reply);
       await _startFollowUpListening();
       return;
     }
@@ -2046,7 +2046,7 @@ Mastering the boundless road.
       _phase = JarvisPhase.speaking;
       _statusMessage = 'TORCH ACTIVE';
       notifyListeners();
-      await _voice.speak(delivery);
+      await _speak(delivery);
       await _startFollowUpListening();
       return;
     }
@@ -2064,7 +2064,7 @@ Mastering the boundless road.
       _phase = JarvisPhase.speaking;
       _statusMessage = 'TORCH OFFLINE';
       notifyListeners();
-      await _voice.speak(delivery);
+      await _speak(delivery);
       await _startFollowUpListening();
       return;
     }
@@ -2082,7 +2082,7 @@ Mastering the boundless road.
       _phase = JarvisPhase.speaking;
       _statusMessage = 'TEMPORAL DIAGNOSTICS';
       notifyListeners();
-      await _voice.speak(reply);
+      await _speak(reply);
       await _startFollowUpListening();
       return;
     }
@@ -2132,12 +2132,12 @@ Mastering the boundless road.
         _lastJarvisSpeech = ack;
         _statusMessage = 'CONTACT DIALER // $name'.toUpperCase();
         notifyListeners();
-        await _voice.speak(ack);
+        await _speak(ack);
 
         final reply = await JarvisToolsService.instance.callContact(name);
         _lastJarvisSpeech = reply;
         notifyListeners();
-        await _voice.speak(reply);
+        await _speak(reply);
         if (_shouldListenContinuously) _standDown();
         return;
       }
@@ -2188,7 +2188,7 @@ Mastering the boundless road.
       notifyListeners();
 
       // Concurrently speak acknowledgment and fetch live multi-feed news in background
-      final speakAckFuture = _voice.speak(ack);
+      final speakAckFuture = _speak(ack);
       final newsDataFuture = JarvisToolsService.instance.getLiveNews(topic);
 
       final newsData = await newsDataFuture;
@@ -2212,7 +2212,7 @@ Mastering the boundless road.
       _phase = JarvisPhase.speaking;
       _statusMessage = 'NEWS TELEMETRY BROADCAST';
       notifyListeners();
-      await _voice.speak(answer);
+      await _speak(answer);
 
       await _startFollowUpListening();
       return;
@@ -2255,7 +2255,7 @@ Mastering the boundless road.
       notifyListeners();
 
       // Concurrently speak acknowledgment and execute multi-source search in background
-      final speakAckFuture = _voice.speak(ack);
+      final speakAckFuture = _speak(ack);
       final searchFuture = JarvisToolsService.instance.searchWeb(query.isNotEmpty ? query : trimmed);
 
       final searchResult = await searchFuture;
@@ -2277,7 +2277,7 @@ Mastering the boundless road.
       _phase = JarvisPhase.speaking;
       _statusMessage = 'WEB INTELLIGENCE RETRIEVED';
       notifyListeners();
-      await _voice.speak(answer);
+      await _speak(answer);
 
       await _startFollowUpListening();
       return;
@@ -2312,7 +2312,7 @@ Mastering the boundless road.
         _phase = JarvisPhase.speaking;
         notifyListeners();
 
-        final speakAckFuture = _voice.speak(ack);
+        final speakAckFuture = _speak(ack);
         final newsFuture = JarvisToolsService.instance.getLiveNews(intent.toolArg);
         final newsData = await newsFuture;
 
@@ -2333,7 +2333,7 @@ Mastering the boundless road.
         _phase = JarvisPhase.speaking;
         _statusMessage = 'NEWS TELEMETRY BROADCAST';
         notifyListeners();
-        await _voice.speak(answer);
+        await _speak(answer);
         break;
 
       case JarvisIntentType.workflow:
@@ -2366,7 +2366,7 @@ Mastering the boundless road.
         notifyListeners();
 
         // 1. Speak courteous acknowledgment completely
-        await _voice.speak(ack);
+        await _speak(ack);
 
         // 2. Execute workflow
         _phase = JarvisPhase.executing;
@@ -2381,14 +2381,14 @@ Mastering the boundless road.
           _phase = JarvisPhase.speaking;
           _statusMessage = '${match.name.toUpperCase()} ACTIVE';
           notifyListeners();
-          await _voice.speak(match.spokenConfirmation);
+          await _speak(match.spokenConfirmation);
         } else {
           const fallback = 'All settings have been calibrated for you, sir. Let me know if you need anything else.';
           _lastJarvisSpeech = fallback;
           _phase = JarvisPhase.speaking;
           _statusMessage = 'PROTOCOL ACTIVE';
           notifyListeners();
-          await _voice.speak(fallback);
+          await _speak(fallback);
         }
         break;
 
@@ -2400,7 +2400,7 @@ Mastering the boundless road.
         _statusMessage = 'SEARCHING LIVE WEB RECORDS';
         notifyListeners();
 
-        final speakAckFuture = _voice.speak(ack);
+        final speakAckFuture = _speak(ack);
         final searchFuture = JarvisToolsService.instance.searchWeb(query);
         final searchResult = await searchFuture;
 
@@ -2421,7 +2421,7 @@ Mastering the boundless road.
         _phase = JarvisPhase.speaking;
         _statusMessage = 'WEB INTELLIGENCE RETRIEVED';
         notifyListeners();
-        await _voice.speak(answer);
+        await _speak(answer);
         break;
 
       case JarvisIntentType.weather:
@@ -2432,7 +2432,7 @@ Mastering the boundless road.
         _statusMessage = 'METEOROLOGICAL TELEMETRY';
         notifyListeners();
 
-        final speakAckFuture = _voice.speak(ack);
+        final speakAckFuture = _speak(ack);
         final weatherFuture = JarvisToolsService.instance.getWeather(loc);
         final weatherResult = await weatherFuture;
 
@@ -2453,7 +2453,7 @@ Mastering the boundless road.
         _phase = JarvisPhase.speaking;
         _statusMessage = 'METEOROLOGICAL REPORT COMPLETE';
         notifyListeners();
-        await _voice.speak(answer);
+        await _speak(answer);
         break;
 
       case JarvisIntentType.battery:
@@ -2472,7 +2472,7 @@ Mastering the boundless road.
         _lastJarvisSpeech = battReply;
         _phase = JarvisPhase.speaking;
         notifyListeners();
-        await _voice.speak(battReply);
+        await _speak(battReply);
         break;
 
       case JarvisIntentType.datetime:
@@ -2484,7 +2484,7 @@ Mastering the boundless road.
         final reply = 'It is currently $dt, sir. How else may I be of service today?';
         _lastJarvisSpeech = reply;
         notifyListeners();
-        await _voice.speak(reply);
+        await _speak(reply);
         break;
 
       case JarvisIntentType.torch:
@@ -2501,7 +2501,7 @@ Mastering the boundless road.
         _phase = JarvisPhase.speaking;
         _statusMessage = on ? 'TORCH ACTIVE' : 'TORCH OFFLINE';
         notifyListeners();
-        await _voice.speak(reply);
+        await _speak(reply);
         break;
 
       case JarvisIntentType.routine:
@@ -2518,7 +2518,7 @@ Mastering the boundless road.
         _lastJarvisSpeech = briefing;
         _phase = JarvisPhase.speaking;
         notifyListeners();
-        await _voice.speak(briefing);
+        await _speak(briefing);
         break;
 
       case JarvisIntentType.finance:
@@ -2530,7 +2530,7 @@ Mastering the boundless road.
         _lastJarvisSpeech = quote;
         _phase = JarvisPhase.speaking;
         notifyListeners();
-        await _voice.speak(quote);
+        await _speak(quote);
         break;
 
       case JarvisIntentType.sports:
@@ -2542,7 +2542,7 @@ Mastering the boundless road.
         _lastJarvisSpeech = update;
         _phase = JarvisPhase.speaking;
         notifyListeners();
-        await _voice.speak(update);
+        await _speak(update);
         break;
 
       case JarvisIntentType.todo:
@@ -2558,14 +2558,14 @@ Mastering the boundless road.
           _phase = JarvisPhase.speaking;
           _statusMessage = 'TODO ITEM RECORDED';
           notifyListeners();
-          await _voice.speak(reply);
+          await _speak(reply);
         } else {
           final reply = TodoService.instance.getPendingTasksSpoken();
           _lastJarvisSpeech = reply;
           _phase = JarvisPhase.speaking;
           _statusMessage = 'TASK AGENDA';
           notifyListeners();
-          await _voice.speak(reply);
+          await _speak(reply);
         }
         break;
 
@@ -2585,14 +2585,14 @@ Mastering the boundless road.
           _phase = JarvisPhase.speaking;
           _statusMessage = 'KNOWLEDGE RECORD SAVED';
           notifyListeners();
-          await _voice.speak(reply);
+          await _speak(reply);
         } else {
           final reply = NotesKnowledgeService.instance.searchNotesSpoken(trimmed);
           _lastJarvisSpeech = reply;
           _phase = JarvisPhase.speaking;
           _statusMessage = 'KNOWLEDGE RETRIEVAL';
           notifyListeners();
-          await _voice.speak(reply);
+          await _speak(reply);
         }
         break;
 
@@ -2612,14 +2612,14 @@ Mastering the boundless road.
           _phase = JarvisPhase.speaking;
           _statusMessage = 'REMINDER SCHEDULED';
           notifyListeners();
-          await _voice.speak(reply);
+          await _speak(reply);
         } else {
           final reply = CalendarReminderService.instance.getTodayBriefingSpoken();
           _lastJarvisSpeech = reply;
           _phase = JarvisPhase.speaking;
           _statusMessage = 'CALENDAR SCHEDULE';
           notifyListeners();
-          await _voice.speak(reply);
+          await _speak(reply);
         }
         break;
 
@@ -2644,7 +2644,7 @@ Mastering the boundless road.
         _phase = JarvisPhase.speaking;
         _statusMessage = 'EMAIL INBOX PROCESSED';
         notifyListeners();
-        await _voice.speak(emailReply);
+        await _speak(emailReply);
         break;
 
       case JarvisIntentType.message:
@@ -2663,7 +2663,7 @@ Mastering the boundless road.
           _phase = JarvisPhase.speaking;
           _statusMessage = 'SMS INBOX PROCESSED';
           notifyListeners();
-          await _voice.speak(smsReply);
+          await _speak(smsReply);
         } else {
           final draftText = await MessageDraftingService.instance.draftMessageContent(prompt: trimmed);
           final reply = 'I have prepared this message draft for you, sir: "$draftText". Would you like me to dispatch it?';
@@ -2671,7 +2671,7 @@ Mastering the boundless road.
           _phase = JarvisPhase.speaking;
           _statusMessage = 'MESSAGE DRAFT PREPARED';
           notifyListeners();
-          await _voice.speak(reply);
+          await _speak(reply);
           await MessageDraftingService.instance.dispatchDraft(
             MessageDraft(
               channel: trimmed.toLowerCase().contains('whatsapp') ? MessageChannel.whatsapp : MessageChannel.sms,
@@ -2691,7 +2691,7 @@ Mastering the boundless road.
         _phase = JarvisPhase.speaking;
         _statusMessage = 'OPTICAL SENSORS ACTIVE';
         notifyListeners();
-        await _voice.speak(ack);
+        await _speak(ack);
 
         final analysis = isScreen
             ? await ProactiveAgentService.instance.analyzeCurrentScreen(userQuestion: trimmed)
@@ -2701,7 +2701,7 @@ Mastering the boundless road.
         _phase = JarvisPhase.speaking;
         _statusMessage = 'OPTICAL SCAN COMPLETE';
         notifyListeners();
-        await _voice.speak(analysis);
+        await _speak(analysis);
         break;
 
       case JarvisIntentType.smartHome:
@@ -2714,7 +2714,7 @@ Mastering the boundless road.
         _phase = JarvisPhase.speaking;
         _statusMessage = 'SMART HOME ACTIVE';
         notifyListeners();
-        await _voice.speak(reply);
+        await _speak(reply);
         break;
 
       case JarvisIntentType.commute:
@@ -2727,7 +2727,7 @@ Mastering the boundless road.
         _phase = JarvisPhase.speaking;
         _statusMessage = 'COMMUTE REPORT';
         notifyListeners();
-        await _voice.speak(commute.spokenSummary);
+        await _speak(commute.spokenSummary);
         break;
 
       case JarvisIntentType.macro:
@@ -2740,7 +2740,7 @@ Mastering the boundless road.
           _lastJarvisSpeech = reply;
           _phase = JarvisPhase.speaking;
           notifyListeners();
-          await _voice.speak(reply);
+          await _speak(reply);
         } else if (lowerMacro.startsWith('run macro') || lowerMacro.startsWith('replay macro')) {
           final macroName = trimmed.replaceFirst(RegExp(r'^(run|replay)\s+macro\s+', caseSensitive: false), '').trim();
           final match = await SkillMemoryService.instance.findMatch(macroName);
@@ -2749,14 +2749,14 @@ Mastering the boundless road.
             _lastJarvisSpeech = reply;
             _phase = JarvisPhase.speaking;
             notifyListeners();
-            await _voice.speak(reply);
+            await _speak(reply);
             await MacroRecorderService.instance.replaySkill(match);
           } else {
             final reply = 'No matching macro found for "$macroName", sir.';
             _lastJarvisSpeech = reply;
             _phase = JarvisPhase.speaking;
             notifyListeners();
-            await _voice.speak(reply);
+            await _speak(reply);
           }
         } else {
           final goal = intent.toolArg ?? 'Custom Task';
@@ -2765,7 +2765,7 @@ Mastering the boundless road.
           _lastJarvisSpeech = reply;
           _phase = JarvisPhase.speaking;
           notifyListeners();
-          await _voice.speak(reply);
+          await _speak(reply);
         }
         break;
 
@@ -2790,7 +2790,7 @@ Mastering the boundless road.
         _lastJarvisSpeech = gestureReply;
         _phase = JarvisPhase.speaking;
         notifyListeners();
-        await _voice.speak(gestureReply);
+        await _speak(gestureReply);
         break;
 
       case JarvisIntentType.chargingTelemetry:
@@ -2802,7 +2802,7 @@ Mastering the boundless road.
         _lastJarvisSpeech = chargingReport;
         _phase = JarvisPhase.speaking;
         notifyListeners();
-        await _voice.speak(chargingReport);
+        await _speak(chargingReport);
         break;
 
       case JarvisIntentType.polyglotDiplomat:
@@ -2815,7 +2815,7 @@ Mastering the boundless road.
         _lastJarvisSpeech = transAck;
         _phase = JarvisPhase.speaking;
         notifyListeners();
-        await _voice.speak(transAck);
+        await _speak(transAck);
         break;
 
       case JarvisIntentType.codeBlack:
@@ -2848,7 +2848,7 @@ Mastering the boundless road.
         _lastJarvisSpeech = copilotReply;
         _phase = JarvisPhase.speaking;
         notifyListeners();
-        await _voice.speak(copilotReply);
+        await _speak(copilotReply);
         break;
 
       case JarvisIntentType.airspaceRadar:
@@ -2860,7 +2860,7 @@ Mastering the boundless road.
         _lastJarvisSpeech = radarReport;
         _phase = JarvisPhase.speaking;
         notifyListeners();
-        await _voice.speak(radarReport);
+        await _speak(radarReport);
         break;
 
       case JarvisIntentType.multiTaskDump:
@@ -2871,7 +2871,7 @@ Mastering the boundless road.
         _lastJarvisSpeech = decoupledReport;
         _phase = JarvisPhase.speaking;
         notifyListeners();
-        await _voice.speak(decoupledReport);
+        await _speak(decoupledReport);
         break;
 
       case JarvisIntentType.opticalSolver:
@@ -2884,7 +2884,7 @@ Mastering the boundless road.
         _lastJarvisSpeech = solveResult.spokenSummary;
         _phase = JarvisPhase.speaking;
         notifyListeners();
-        await _voice.speak(solveResult.spokenSummary);
+        await _speak(solveResult.spokenSummary);
         break;
 
       case JarvisIntentType.networkAudit:
@@ -2896,7 +2896,7 @@ Mastering the boundless road.
         _lastJarvisSpeech = netReport;
         _phase = JarvisPhase.speaking;
         notifyListeners();
-        await _voice.speak(netReport);
+        await _speak(netReport);
         break;
 
       case JarvisIntentType.multistep:
@@ -2905,13 +2905,13 @@ Mastering the boundless road.
         _phase = JarvisPhase.speaking;
         _statusMessage = 'MULTI-STEP PROTOCOL';
         notifyListeners();
-        await _voice.speak(ack);
+        await _speak(ack);
 
         final steps = await ProactiveAgentService.instance.planMultiStepGoal(trimmed);
         final planSpoken = 'I have broken down this goal into ${steps.length} sequential steps, sir: ${steps.join("; ")}. Commencing first step now.';
         _lastJarvisSpeech = planSpoken;
         notifyListeners();
-        await _voice.speak(planSpoken);
+        await _speak(planSpoken);
         break;
 
       case JarvisIntentType.system:
@@ -2930,7 +2930,7 @@ Mastering the boundless road.
             _phase = JarvisPhase.speaking;
             _statusMessage = 'CONFIRMATION REQUIRED // HIGH RISK';
             notifyListeners();
-            await _voice.speak(confirmPrompt);
+            await _speak(confirmPrompt);
             await SecurityAlertService.instance.dispatchSecurityAlert('High-risk operation prompted: $goal');
             return;
           }
@@ -2946,7 +2946,7 @@ Mastering the boundless road.
         notifyListeners();
 
         // 1. Speak acknowledgment completely
-        await _voice.speak(ack);
+        await _speak(ack);
 
         // 2. Execute automation task on device
         _phase = JarvisPhase.executing;
@@ -2960,20 +2960,20 @@ Mastering the boundless road.
           _lastJarvisSpeech = successSpeech;
           _statusMessage = 'PROTOCOL FINISHED // SUCCESS';
           notifyListeners();
-          await _voice.speak(successSpeech);
+          await _speak(successSpeech);
         } else if (status == TaskStatus.cancelled) {
           const cancelledSpeech = 'The task was cancelled, sir. What would you like me to do instead?';
           _lastJarvisSpeech = cancelledSpeech;
           _statusMessage = 'PROTOCOL CANCELLED';
           notifyListeners();
-          await _voice.speak(cancelledSpeech);
+          await _speak(cancelledSpeech);
         } else {
           const failedSpeech =
               'I encountered an obstruction with that task on the screen, sir. Would you like me to try again?';
           _lastJarvisSpeech = failedSpeech;
           _statusMessage = 'PROTOCOL FAILED';
           notifyListeners();
-          await _voice.speak(failedSpeech);
+          await _speak(failedSpeech);
         }
         break;
 
@@ -2992,7 +2992,7 @@ Mastering the boundless road.
         _phase = JarvisPhase.speaking;
         _statusMessage = 'VOCAL RESPONSE COMPLETE';
         notifyListeners();
-        await _voice.speak(chatAnswer);
+        await _speak(chatAnswer);
         break;
     }
 
@@ -3010,7 +3010,7 @@ Mastering the boundless road.
     _statusMessage = 'SYSTEM OVERRIDE // $cmd'.toUpperCase();
     notifyListeners();
 
-    await _voice.speak(speech);
+    await _speak(speech);
 
     switch (cmd) {
       case 'volume_up':
