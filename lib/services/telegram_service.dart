@@ -119,7 +119,7 @@ class TelegramService extends ChangeNotifier {
       _connectionState = 'Connection error';
       _lastError = _safeError(error);
       notifyListeners();
-      rethrow;
+      throw Exception(_lastError);
     }
   }
 
