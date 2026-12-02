@@ -38,6 +38,40 @@ class RemoteCommandPolicy {
     final value = command.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
     if (value.isEmpty) return null;
 
+    // Read-only status requests are safe to answer remotely. If a status
+    // request also contains an action verb, the device-local policy below
+    // still blocks it.
+    const deviceActionVerbs = [
+      'enable',
+      'disable',
+      'start',
+      'stop',
+      'turn on',
+      'turn off',
+      'grant',
+      'revoke',
+      'change',
+      'request',
+      'capture',
+      'record',
+      'open',
+      'activate',
+      'take',
+      'scan',
+    ];
+    final isReadOnlyStatusQuery = value.contains('status') &&
+        !deviceActionVerbs.any(
+          (verb) => RegExp('\\\\b${RegExp.escape(verb)}\\\\b')
+              .hasMatch(value),
+        );
+    final mentionsDeviceControl =
+        value.contains('microphone') ||
+        RegExp(r'\\bmic\\b').hasMatch(value) ||
+        value.contains('camera') ||
+        value.contains('permission') ||
+        value.contains('sound radar');
+    if (isReadOnlyStatusQuery && mentionsDeviceControl) return null;
+
     const microphoneActions = [
       'record audio',
       'record sound',
