@@ -340,7 +340,7 @@ Future<void> _telegramShowMenu(String chatId, String section) async {
       ];
       break;
     case 'more':
-      title = '🧭 ADDITIONAL JARVIS MODULES\\n'
+      title = '🧭 ADDITIONAL JARVIS MODULES\n'
           'Additional app services and tools exposed through the shared JARVIS command router. Device-only interfaces still open on the Android device.';
       rows = [
         [['Air gestures', 'run:air_gestures'], ['Charging telemetry', 'run:charging']],
@@ -354,14 +354,14 @@ Future<void> _telegramShowMenu(String chatId, String section) async {
       ];
       break;
     case 'proactive':
-      title = '🔔 PROACTIVE ASSISTANT SETTINGS\\n'
-          'Auto-speak: ${settings.jarvisAutoSpeakEnabled ? 'Enabled' : 'Disabled'}\\n'
-          'Morning briefing: ${settings.proactiveMorningBriefingPrompt ? 'Enabled' : 'Disabled'}\\n'
-          'Night prompt: ${settings.proactiveNightModePrompt ? 'Enabled' : 'Disabled'}\\n'
-          'Study prompt: ${settings.proactiveStudyPrompt ? 'Enabled' : 'Disabled'}\\n'
-          'Task review: ${settings.proactiveTaskReminderPrompt ? 'Enabled' : 'Disabled'}\\n'
-          'Meeting reminders: ${settings.proactiveMeetingReminders ? 'Enabled' : 'Disabled'}\\n'
-          'Low-battery alert: ${settings.proactiveBatteryAlert ? 'Enabled' : 'Disabled'}\\n'
+      title = '🔔 PROACTIVE ASSISTANT SETTINGS\n'
+          'Auto-speak: ${settings.jarvisAutoSpeakEnabled ? 'Enabled' : 'Disabled'}\n'
+          'Morning briefing: ${settings.proactiveMorningBriefingPrompt ? 'Enabled' : 'Disabled'}\n'
+          'Night prompt: ${settings.proactiveNightModePrompt ? 'Enabled' : 'Disabled'}\n'
+          'Study prompt: ${settings.proactiveStudyPrompt ? 'Enabled' : 'Disabled'}\n'
+          'Task review: ${settings.proactiveTaskReminderPrompt ? 'Enabled' : 'Disabled'}\n'
+          'Meeting reminders: ${settings.proactiveMeetingReminders ? 'Enabled' : 'Disabled'}\n'
+          'Low-battery alert: ${settings.proactiveBatteryAlert ? 'Enabled' : 'Disabled'}\n'
           'Microphone capture and voice listening are never started by these Telegram controls.';
       rows = [
         [['Toggle morning', 'toggle:proactive_morning'], ['Toggle night', 'toggle:proactive_night']],
@@ -644,23 +644,23 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
         final result = await PhoneStorageService.instance.listFiles(folder: 'Download');
         final files = result['files'];
         final listing = files is List
-            ? files.take(30).map((f) => '• $f').join('\\n')
+            ? files.take(30).map((f) => '• $f').join('\n')
             : 'No file listing was returned.';
         await telegram.sendMessage(
           chatId,
-          '📁 Downloads folder\\n${result['success'] == true ? listing : (result['message'] ?? 'Storage access unavailable.')}',
+          '📁 Downloads folder\n${result['success'] == true ? listing : (result['message'] ?? 'Storage access unavailable.')}',
         );
         return;
       }
       if (action == 'vision_status') {
-        final permission = await PermissionManagerService.instance;
+        final permission = PermissionManagerService.instance;
         await permission.refresh();
         final cameraPermissions = permission.permissions.where((p) => p.type == AppPermissionType.camera).toList();
         final cameraGranted = cameraPermissions.isNotEmpty && cameraPermissions.first.isGranted;
         await telegram.sendMessage(
           chatId,
-          'JARVIS Eye: ${settings.jarvisEyeEnabled ? 'Enabled in settings' : 'Disabled'}\\n'
-          'Camera permission: ${cameraGranted ? 'Granted' : 'Not granted'}\\n'
+          'JARVIS Eye: ${settings.jarvisEyeEnabled ? 'Enabled in settings' : 'Disabled'}\n'
+          'Camera permission: ${cameraGranted ? 'Granted' : 'Not granted'}\n'
           'Camera capture must be started from the Android app.',
         );
         return;
