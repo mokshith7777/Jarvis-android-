@@ -41,6 +41,7 @@ import 'notes_knowledge_service.dart';
 import 'optical_solver_service.dart';
 import 'personality_service.dart';
 import 'phone_storage_service.dart';
+import 'remote_command_policy.dart';
 import 'polyglot_diplomat_service.dart';
 import 'proactive_agent_service.dart';
 import 'routine_automation_service.dart';
@@ -895,14 +896,8 @@ class JarvisService extends ChangeNotifier {
   /// Telegram without activating the phone microphone or speaking aloud.
   /// Device actions still pass through the same service/permission checks.
   Future<String> processRemoteCommand(String command, {String? telegramChatId}) async {
-    final normalizedCommand = command.toLowerCase().trim();
-    if (normalizedCommand == 'always on' ||
-        normalizedCommand.contains('enable always on') ||
-        normalizedCommand.contains('activate always on') ||
-        normalizedCommand.contains('start listening') ||
-        normalizedCommand.contains('enable microphone')) {
-      return 'For privacy, microphone activation and always-on listening must be enabled directly on the Android device.';
-    }
+    final localOnlyReason = RemoteCommandPolicy.localOnlyReason(command);
+    if (localOnlyReason != null) return localOnlyReason;
     if (_remoteCommandMode) {
       return 'JARVIS is already processing a remote command. Please wait.';
     }
@@ -914,8 +909,11 @@ class JarvisService extends ChangeNotifier {
       await processCommand(command);
       final result = _lastJarvisSpeech.trim();
       return result.isEmpty ? 'Command processed. Check JARVIS task history for details.' : result;
-    } catch (error) {
-      final result = 'Command failed: $error';
+    } catch (_) {
+      // Do not forward raw exceptions: provider/connector errors can contain
+      // request URLs, credentials or private device details.
+      const result =
+          'Command failed. Check JARVIS task history and diagnostics on the Android device.';
       _lastJarvisSpeech = result;
       return result;
     } finally {
