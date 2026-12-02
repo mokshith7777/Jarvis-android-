@@ -7,6 +7,16 @@ import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import 'app.dart';
 import 'overlay/overlay_app.dart';
 import 'services/calendar_reminder_service.dart';
+import 'services/app_usage_service.dart';
+import 'services/calendar_reminder_service.dart';
+import 'services/connector_hub_service.dart';
+import 'services/conversational_memory_service.dart';
+import 'services/notes_knowledge_service.dart';
+import 'services/permission_manager_service.dart';
+import 'services/skill_memory_service.dart';
+import 'services/todo_service.dart';
+import 'services/workflow_service.dart';
+import 'services/local_worker_service.dart';
 import 'services/hermes_evolution_service.dart';
 import 'services/jarvis_service.dart';
 import 'services/native_bridge_service.dart';
@@ -41,75 +51,370 @@ Future<void> main() async {
   runApp(const JarvisProApp());
 }
 
-/// Telegram bot -> task executor wiring.
+/// Telegram is a remote control surface for the same JARVIS PRO runtime.
+/// Keep this menu aligned with the capabilities exposed by the Android app.
+Map<String, dynamic> _tgKeyboard(List<List<List<String>>> rows) => {
+  'inline_keyboard': rows
+      .map((row) => row
+          .map((button) => {
+                'text': button[0],
+                'callback_data': button[1],
+              })
+          .toList())
+      .toList(),
+};
+
+Future<void> _telegramShowMenu(String chatId, String section) async {
+  final telegram = TelegramService.instance;
+  final executor = TaskExecutor.instance;
+  final settings = SettingsService.instance;
+  String title;
+  List<List<List<String>>> rows = [];
+
+  switch (section) {
+    case 'home':
+      title = 'JARVIS PRO CONTROL CENTER\nSelect a subsystem. Telegram controls the same Android agent runtime.';
+      rows = [
+        [['📊 Dashboard', 'menu:dashboard'], ['🤖 Agent & Chat', 'menu:agent']],
+        [['📱 Device & Screen', 'menu:device'], ['🎙 Voice', 'menu:voice']],
+        [['🧠 Memory & Skills', 'menu:memory'], ['📅 Tasks & Calendar', 'menu:tasks']],
+        [['⚙️ Workflows', 'menu:workflows'], ['🔌 Connectors', 'menu:connectors']],
+        [['🛠 App Settings', 'menu:settings'], ['🔐 Permissions', 'menu:permissions']],
+        [['📜 Task History', 'menu:history'], ['❔ Help', 'menu:help']],
+      ];
+      break;
+    case 'dashboard':
+      final serviceOn = await ScreenAutomationService.instance.isServiceEnabled();
+      title = '📊 JARVIS DASHBOARD\n'
+          'Agent: ${executor.isBusy ? (executor.isPaused ? 'PAUSED' : 'RUNNING') : 'IDLE'}\n'
+          'Current task: ${executor.currentGoal ?? 'None'}\n'
+          'Step: ${executor.step}\n'
+          'JARVIS phase: ${JarvisService.instance.phase.name}\n'
+          'Screen automation: ${serviceOn ? 'Enabled' : 'Disabled'}\n'
+          'Telegram: ${telegram.connectionState}\n'
+          'AI mode: ${settings.appMode.name}';
+      rows = [
+        [['🔄 Refresh', 'menu:dashboard'], ['📸 Screenshot', 'run:screenshot']],
+        [['⏸ Pause', 'task:pause'], ['▶️ Resume', 'task:resume'], ['⏹ Cancel', 'task:cancel']],
+        [['🏠 Main menu', 'menu:home']],
+      ];
+      break;
+    case 'agent':
+      title = '🤖 AGENT & CHAT\n'
+          'The Telegram bridge uses the same JARVIS command router and agent executor as the Android app.\n'
+          'Send a natural-language request to run a supported JARVIS capability.\n\n'
+          'Current mode: ${settings.appMode.name}\n'
+          'Agent: screen-aware task execution\n'
+          'Chat: conversational answers\n'
+          'JARVIS: intent routing, tools and workflows';
+      rows = [
+        [['Agent mode', 'mode:agent'], ['Chat mode', 'mode:chat'], ['JARVIS mode', 'mode:jarvis']],
+        [['Start task', 'prompt:task'], ['Ask JARVIS', 'prompt:chat']],
+        [['Pause', 'task:pause'], ['Resume', 'task:resume'], ['Cancel', 'task:cancel']],
+        [['🏠 Main menu', 'menu:home']],
+      ];
+      break;
+    case 'device':
+      title = '📱 DEVICE & SCREEN\n'
+          'Supported remote operations depend on Android permissions and current device state. Screen capture is user-permission-gated.';
+      rows = [
+        [['Screenshot', 'run:screenshot'], ['Read screen', 'run:read_screen']],
+        [['Battery & diagnostics', 'run:diagnostics'], ['Installed apps', 'run:installed_apps']],
+        [['App usage', 'run:app_usage'], ['Network audit', 'run:network_audit']],
+        [['Volume up', 'run:volume_up'], ['Volume down', 'run:volume_down']],
+        [['Torch on', 'run:torch_on'], ['Torch off', 'run:torch_off']],
+        [['Open app…', 'prompt:open_app'], ['Device task…', 'prompt:task']],
+        [['🏠 Main menu', 'menu:home']],
+      ];
+      break;
+    case 'voice':
+      title = '🎙 VOICE & SPEECH\n'
+          'Voice recognition and microphone capture remain controlled by Android permissions and the local app. Telegram cannot silently turn on the microphone.\n'
+          'Voice profile: ${settings.jarvisVoice}\n'
+          'Neural voice: ${settings.useNeuralVoice ? 'Enabled' : 'Disabled'}\n'
+          'Voice feedback: ${settings.voiceFeedback ? 'Enabled' : 'Disabled'}\n'
+          'Always-on: ${settings.jarvisAlwaysOn ? 'Enabled' : 'Disabled'}';
+      rows = [
+        [['Voice status', 'run:voice_status'], ['Stop voice listening', 'run:voice_stop']],
+        [['Toggle voice feedback', 'toggle:voice_feedback']],
+        [['🏠 Main menu', 'menu:home']],
+      ];
+      break;
+    case 'memory':
+      final memory = ConversationalMemoryService.instance;
+      final facts = memory.facts;
+      final skills = await SkillMemoryService.instance.all();
+      final factText = facts.isEmpty
+          ? 'No saved memory facts.'
+          : facts.take(12).map((f) => '• [${f.category}] ${f.fact}').join('\n');
+      final skillText = skills.isEmpty
+          ? 'No learned skills.'
+          : skills.take(10).map((v) => '• ${v.goal} — ${v.successCount} successful replay(s)').join('\n');
+      title = '🧠 MEMORY & SKILLS\n'
+          'Saved facts: ${facts.length}\n$factText\n\n'
+          'Learned skills: ${skills.length}\n$skillText';
+      rows = [
+        [['Search memory…', 'prompt:memory_search'], ['Add memory…', 'prompt:memory_add']],
+        [['List skills', 'run:list_skills'], ['Replay a skill…', 'prompt:skill_replay']],
+        [['🗑 Clear memory', 'confirm:clear_memory']],
+        [['🏠 Main menu', 'menu:home']],
+      ];
+      break;
+    case 'tasks':
+      final todos = TodoService.instance;
+      final calendar = CalendarReminderService.instance;
+      final pending = todos.pendingItems;
+      final upcoming = calendar.items.where((e) => !e.isCompleted).take(8).toList();
+      title = '📅 TASKS & CALENDAR\n'
+          'Pending to-dos: ${pending.length}\n'
+          '${pending.isEmpty ? 'No pending tasks.' : pending.take(12).map((t) => '• ${t.title} (${t.priority.name})').join('\n')}\n\n'
+          'Calendar / reminders:\n'
+          '${upcoming.isEmpty ? 'No upcoming items.' : upcoming.map((e) => '• ${e.title} — ${e.dateTime}').join('\n')}';
+      rows = [
+        [['Add task…', 'prompt:add_todo'], ['Add reminder…', 'prompt:add_reminder']],
+        [['Refresh tasks', 'menu:tasks'], ['Morning briefing', 'run:morning_briefing']],
+        [['🏠 Main menu', 'menu:home']],
+      ];
+      break;
+    case 'workflows':
+      final workflows = WorkflowService.instance.workflows;
+      title = '⚙️ WORKFLOWS & AUTOMATION\n'
+          'Hermes workflows: ${settings.jarvisWorkflowsEnabled ? 'Enabled' : 'Disabled'}\n'
+          '${workflows.isEmpty ? 'No saved workflows.' : workflows.map((w) => '• ${w.name}: ${w.description}').join('\n')}\n\n'
+          'Macro recorder: ${settings.macroRecorderEnabled ? 'Enabled' : 'Disabled'}';
+      rows = [
+        [['Study mode', 'run:study_mode'], ['Work mode', 'run:work_mode']],
+        [['Cinema mode', 'run:cinema_mode'], ['Night mode', 'run:night_mode']],
+        [['Morning routine', 'run:morning_briefing'], ['Evening routine', 'run:evening_routine']],
+        [['Toggle workflows', 'toggle:workflows'], ['Self-evolve', 'run:self_evolve']],
+        [['🏠 Main menu', 'menu:home']],
+      ];
+      break;
+    case 'connectors':
+      final services = ConnectorHubService.services;
+      final lines = <String>[];
+      for (final service in services) {
+        final configured = await ConnectorHubService.instance.getBridgeUrl(service);
+        final healthy = configured == null ? false : await ConnectorHubService.instance.checkHealth(service);
+        lines.add('• $service: ${configured == null ? 'Not configured' : (healthy ? 'Online' : 'Configured / offline')}');
+      }
+      title = '🔌 CONNECTORS\n${lines.join('\n')}\n\nConnector secrets and bridge URLs are not exposed in Telegram messages.';
+      rows = [
+        [['Refresh health', 'menu:connectors']],
+        [['Open connector setup in app', 'prompt:connectors']],
+        [['🏠 Main menu', 'menu:home']],
+      ];
+      break;
+    case 'settings':
+      title = '🛠 JARVIS APP SETTINGS\n'
+          'Provider: ${settings.provider}\n'
+          'Model: ${settings.model}\n'
+          'Mode: ${settings.appMode.name}\n'
+          'Max agent steps: ${settings.maxSteps}\n'
+          'Step delay: ${settings.stepDelayMs} ms\n'
+          'Skill memory: ${settings.skillsEnabled ? 'Enabled' : 'Disabled'}\n'
+          'Workflows: ${settings.jarvisWorkflowsEnabled ? 'Enabled' : 'Disabled'}\n'
+          'Local-first privacy: ${settings.localFirstPrivacyMode ? 'Enabled' : 'Disabled'}\n'
+          'Risk confirmations: ${settings.confirmRiskyActions ? 'Enabled' : 'Disabled'}\n'
+          'AI keys and connector tokens are never displayed here.';
+      rows = [
+        [['Toggle skill memory', 'toggle:skills'], ['Toggle workflows', 'toggle:workflows']],
+        [['Toggle local privacy', 'toggle:privacy'], ['Toggle risk confirmations', 'toggle:risk']],
+        [['Voice settings', 'menu:voice'], ['Connector settings', 'menu:connectors']],
+        [['🏠 Main menu', 'menu:home']],
+      ];
+      break;
+    case 'permissions':
+      final permissions = PermissionManagerService.instance;
+      await permissions.refresh();
+      title = '🔐 PERMISSIONS & DEVICE ACCESS\n'
+          '${permissions.grantedCount}/${permissions.totalCount} permissions granted.\n'
+          '${permissions.permissions.map((p) => '• ${p.title}: ${p.isGranted ? 'Granted' : 'Not granted'}').join('\n')}\n\n'
+          'Android permission prompts and special-access switches must be completed on the device. Telegram cannot grant them silently.';
+      rows = [
+        [['Refresh permissions', 'menu:permissions']],
+        [['🏠 Main menu', 'menu:home']],
+      ];
+      break;
+    case 'history':
+      final history = executor.historyEntries;
+      title = '📜 TASK HISTORY\n'
+          '${history.isEmpty ? 'No task history yet.' : history.take(10).map((e) => '• ${e.goal}\n  ${e.status.name} · ${e.steps} steps · ${e.startedAt}').join('\n')}';
+      rows = [
+        [['Refresh history', 'menu:history'], ['Clear history', 'confirm:clear_history']],
+        [['🏠 Main menu', 'menu:home']],
+      ];
+      break;
+    case 'help':
+      title = '❔ JARVIS TELEGRAM HELP\n'
+          '/menu — feature control center\n/status — live status\n/screenshot — current screen\n/pause, /resume, /cancel — agent controls\n'
+          'Send a natural-language request to use JARVIS capabilities. Use the menus for feature-specific controls.\n'
+          'Telegram controls the Android app runtime; it is not an independent cloud agent.';
+      rows = [[['🏠 Main menu', 'menu:home']]];
+      break;
+    default:
+      title = 'JARVIS PRO CONTROL CENTER';
+      rows = [[['🏠 Main menu', 'menu:home']]];
+  }
+
+  await telegram.sendMessage(chatId, title, replyMarkup: _tgKeyboard(rows));
+}
+
+Future<void> _telegramRunCommand(String chatId, String command) async {
+  final telegram = TelegramService.instance;
+  final executor = TaskExecutor.instance;
+  if (executor.isBusy && command.toLowerCase() != 'cancel') {
+    await telegram.sendMessage(chatId, 'Agent is busy with "${executor.currentGoal}". Use Pause, Resume or Cancel from the Dashboard.');
+    return;
+  }
+  await telegram.sendMessage(chatId, '⏳ JARVIS is processing: $command');
+  final previousId = executor.historyEntries.isEmpty ? null : executor.historyEntries.first.id;
+  final result = await JarvisService.instance.processRemoteCommand(command, telegramChatId: chatId);
+  final currentId = executor.historyEntries.isEmpty ? null : executor.historyEntries.first.id;
+  if (currentId == previousId) {
+    await telegram.sendMessage(chatId, result);
+  } else {
+    await telegram.sendMessage(chatId, result);
+    final shot = await ScreenAutomationService.instance.takeScreenshotBase64();
+    if (shot != null) await telegram.sendScreenshot(chatId, shot, caption: 'JARVIS final device state');
+  }
+}
+
 void _wireTelegram(TaskExecutor executor, SettingsService settings) {
   final telegram = TelegramService.instance;
 
   telegram.onCommand = (chatId, text) async {
-    final lower = text.toLowerCase();
-    if (lower == '/start' || lower == '/help') {
-      await telegram.sendMessage(
-        chatId,
-        'JARVIS PRO remote chat is connected. Send a normal message to ask '
-        'JARVIS to perform a task. Available commands:\n'
-        '/status — device and automation status\n'
-        '/screenshot — send the current screen (when permission is available)\n'
-        '/cancel — cancel the active task\n'
-        '/help — show this help',
-      );
+    final lower = text.toLowerCase().trim();
+    if (lower == '/start' || lower == '/help' || lower == '/menu') {
+      await _telegramShowMenu(chatId, 'home');
       return;
     }
-    if (lower == '/status') {
-      final running = executor.isBusy
-          ? 'Running "${executor.currentGoal}" (step ${executor.step})'
-          : 'Idle';
-      final serviceOn =
-          await ScreenAutomationService.instance.isServiceEnabled();
-      await telegram.sendMessage(chatId,
-          '📱 $running\nAccessibility service: ${serviceOn ? 'ON ✅' : 'OFF ❌'}');
+    if (lower == '/status' || lower == '/dashboard') {
+      await _telegramShowMenu(chatId, 'dashboard');
       return;
     }
     if (lower == '/screenshot') {
-      final shot =
-          await ScreenAutomationService.instance.takeScreenshotBase64();
+      final shot = await ScreenAutomationService.instance.takeScreenshotBase64();
       if (shot == null) {
-        await telegram.sendMessage(chatId, '⚠️ Screenshot failed.');
+        await telegram.sendMessage(chatId, 'Screenshot unavailable. Check that the required Android permission/service is enabled.');
       } else {
         await telegram.sendScreenshot(chatId, shot);
       }
       return;
     }
+    if (lower == '/pause') { executor.pause(); await telegram.sendMessage(chatId, '⏸ Agent paused.'); return; }
+    if (lower == '/resume') { executor.resume(); await telegram.sendMessage(chatId, '▶ Agent resumed.'); return; }
     if (lower == '/cancel' || lower == '/stop') {
-      if (executor.isBusy) {
-        executor.cancel();
-        await telegram.sendMessage(chatId, '⏹️ Cancelling current task…');
-      } else {
-        await telegram.sendMessage(chatId, 'Nothing is running.');
+      if (executor.isBusy) { executor.cancel(); await telegram.sendMessage(chatId, '⏹ Cancellation requested.'); }
+      else { await telegram.sendMessage(chatId, 'No active agent task.'); }
+      return;
+    }
+    if (lower.startsWith('/')) {
+      await telegram.sendMessage(chatId, 'Unknown command. Use /menu to open the JARVIS control center.');
+      return;
+    }
+    await _telegramRunCommand(chatId, text);
+  };
+
+  telegram.onCallback = (chatId, data, callbackId) async {
+    await telegram.answerCallbackQuery(callbackId);
+    if (data.startsWith('menu:')) {
+      await _telegramShowMenu(chatId, data.substring(5));
+      return;
+    }
+    if (data.startsWith('mode:')) {
+      final mode = AppMode.values.firstWhere((m) => m.name == data.substring(5), orElse: () => AppMode.agent);
+      await settings.setAppMode(mode);
+      await telegram.sendMessage(chatId, 'JARVIS mode changed to ${mode.name}.');
+      await _telegramShowMenu(chatId, 'agent');
+      return;
+    }
+    if (data.startsWith('task:')) {
+      switch (data.substring(5)) {
+        case 'pause': executor.pause(); await telegram.sendMessage(chatId, '⏸ Agent paused.'); break;
+        case 'resume': executor.resume(); await telegram.sendMessage(chatId, '▶ Agent resumed.'); break;
+        case 'cancel': executor.cancel(); await telegram.sendMessage(chatId, '⏹ Cancellation requested.'); break;
+      }
+      await _telegramShowMenu(chatId, 'dashboard');
+      return;
+    }
+    if (data.startsWith('toggle:')) {
+      final key = data.substring(7);
+      switch (key) {
+        case 'skills': await settings.setSkillsEnabled(!settings.skillsEnabled); break;
+        case 'workflows': await settings.setJarvisWorkflowsEnabled(!settings.jarvisWorkflowsEnabled); break;
+        case 'privacy': await settings.setLocalFirstPrivacyMode(!settings.localFirstPrivacyMode); break;
+        case 'risk': await settings.setConfirmRiskyActions(!settings.confirmRiskyActions); break;
+        case 'voice_feedback': await settings.setVoiceFeedback(!settings.voiceFeedback); break;
+      }
+      await telegram.sendMessage(chatId, 'Setting updated: $key.');
+      await _telegramShowMenu(chatId, 'settings');
+      return;
+    }
+    if (data.startsWith('confirm:')) {
+      final key = data.substring(8);
+      if (key == 'clear_memory') {
+        await telegram.sendMessage(chatId, 'Memory deletion must be confirmed and reviewed in the JARVIS app Settings → Memory. No memory was deleted.');
+      } else if (key == 'clear_history') {
+        await telegram.sendMessage(chatId, 'History deletion is available in the JARVIS app History screen. No history was deleted.');
       }
       return;
     }
-    if (executor.isBusy) {
-      await telegram.sendMessage(
-          chatId, '⏳ Busy with another task. Send /cancel to stop it.');
+    if (data.startsWith('prompt:')) {
+      final prompt = data.substring(7);
+      final prompts = <String, String>{
+        'task': 'Describe the device task you want JARVIS to perform in your next message.',
+        'chat': 'Send your question as a normal Telegram message to use JARVIS chat.',
+        'open_app': 'Send: Open APP NAME',
+        'memory_search': 'Send: Search memory for KEYWORD',
+        'memory_add': 'Send: Remember FACT',
+        'skill_replay': 'Send: Replay skill TASK DESCRIPTION',
+        'add_todo': 'Send: Add task TASK TITLE',
+        'add_reminder': 'Send: Set a reminder REMINDER DETAILS',
+        'connectors': 'Manage connector URLs and credentials inside JARVIS → Settings → Connectors. Secrets are not requested in Telegram.',
+      };
+      await telegram.sendMessage(chatId, prompts[prompt] ?? 'Send the details as your next Telegram message.');
       return;
     }
-    await telegram.sendMessage(chatId, '🚀 Starting task: $text');
-    unawaited(executor.executeTask(text, telegramChatId: chatId));
-  };
-
-  // Push the final result (plus screenshot) back to the originating chat.
-  executor.onTaskFinished = (chatId, entry) async {
-    await telegram.sendMessage(chatId, telegram.formatTaskResult(entry));
-    final shot = await ScreenAutomationService.instance.takeScreenshotBase64();
-    if (shot != null) {
-      await telegram.sendScreenshot(chatId, shot,
-          caption: 'Final screen state');
+    if (data.startsWith('run:')) {
+      final action = data.substring(4);
+      const commands = <String, String>{
+        'screenshot': 'take a screenshot of the current screen',
+        'read_screen': 'read and summarize the current screen',
+        'diagnostics': 'show device system diagnostics and battery status',
+        'installed_apps': 'list installed apps',
+        'app_usage': 'show my app usage and screen time',
+        'network_audit': 'run a local network security audit',
+        'volume_up': 'increase volume',
+        'volume_down': 'decrease volume',
+        'torch_on': 'turn on the flashlight',
+        'torch_off': 'turn off the flashlight',
+        'voice_status': 'show voice assistant and microphone status without starting microphone capture',
+        'voice_stop': 'stop voice listening',
+        'list_skills': 'list my learned skills',
+        'morning_briefing': 'run my morning briefing',
+        'evening_routine': 'run my evening routine',
+        'study_mode': 'activate study mode',
+        'work_mode': 'activate work mode',
+        'cinema_mode': 'activate cinema mode',
+        'night_mode': 'activate night mode',
+        'self_evolve': 'run JARVIS Hermes self evolution',
+      };
+      final command = commands[action];
+      if (command == null) {
+        await telegram.sendMessage(chatId, 'This control is not available yet.');
+      } else {
+        await _telegramRunCommand(chatId, command);
+      }
     }
   };
+
+  // Telegram task completion is returned by _telegramRunCommand so the same
+  // task is not reported twice. The executor remains the single task engine.
+  executor.onTaskFinished = null;
 
   if (settings.telegramEnabled) {
     unawaited(telegram.start().catchError((Object error) {
-      // Avoid logging credentials or Telegram request URLs during startup.
       debugPrint('JARVIS Telegram bridge did not start. Check Settings.');
     }));
   }
