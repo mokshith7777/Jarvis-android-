@@ -76,6 +76,7 @@ void main() {
         'start recording',
         'stop listening',
         'identify this song',
+        'identify music',
         'scan ambient sound',
         'stop voice listening',
       ]) {
@@ -126,6 +127,10 @@ void main() {
       );
       expect(
         RemoteCommandPolicy.localOnlyReason('show camera status'),
+        isNull,
+      );
+      expect(
+        RemoteCommandPolicy.localOnlyReason('show sound radar status'),
         isNull,
       );
     });
