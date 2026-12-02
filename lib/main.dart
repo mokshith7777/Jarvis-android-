@@ -537,7 +537,7 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
         case 'voice_feedback': await settings.setVoiceFeedback(!settings.voiceFeedback); break;
       }
       await telegram.sendMessage(chatId, 'Setting updated: $key.');
-      await _telegramShowMenu(chatId, 'settings');
+      await _telegramShowMenu(chatId, key.startsWith('proactive_') ? 'proactive' : (key == 'voice_feedback' ? 'voice' : 'settings'));
       return;
     }
     if (data == 'approve:risky') {
@@ -552,10 +552,34 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
     if (data.startsWith('confirm:')) {
       final key = data.substring(8);
       if (key == 'clear_memory') {
-        await telegram.sendMessage(chatId, 'Memory deletion must be confirmed and reviewed in the JARVIS app Settings → Memory. No memory was deleted.');
+        await telegram.sendMessage(
+          chatId,
+          'This permanently deletes all saved JARVIS memory facts and conversational memory history. Continue?',
+          replyMarkup: _tgKeyboard([
+            [['Delete all memory', 'delete:memory'], ['Keep memory', 'menu:memory']],
+          ]),
+        );
       } else if (key == 'clear_history') {
-        await telegram.sendMessage(chatId, 'History deletion is available in the JARVIS app History screen. No history was deleted.');
+        await telegram.sendMessage(
+          chatId,
+          'This permanently deletes the saved agent task history. Continue?',
+          replyMarkup: _tgKeyboard([
+            [['Delete task history', 'delete:history'], ['Keep history', 'menu:history']],
+          ]),
+        );
       }
+      return;
+    }
+    if (data == 'delete:memory') {
+      await ConversationalMemoryService.instance.wipeAll();
+      await telegram.sendMessage(chatId, 'All saved JARVIS memory facts and conversation history were deleted.');
+      await _telegramShowMenu(chatId, 'memory');
+      return;
+    }
+    if (data == 'delete:history') {
+      await executor.clearHistory();
+      await telegram.sendMessage(chatId, 'Saved JARVIS agent task history was cleared.');
+      await _telegramShowMenu(chatId, 'history');
       return;
     }
     if (data.startsWith('prompt:')) {
