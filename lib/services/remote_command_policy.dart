@@ -198,6 +198,13 @@ class RemoteCommandPolicy {
       RegExp(r'Bearer\s+[A-Za-z0-9._~+/-]{16,}', caseSensitive: false),
       'Bearer [REDACTED]',
     );
+    value = value.replaceAll(
+      RegExp(
+        r'\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|token|secret|password|client[_-]?secret)\b\s*[:=]\s*[^\s&;,]+',
+        caseSensitive: false,
+      ),
+      '[REDACTED CREDENTIAL]',
+    );
     return value;
   }
 }
