@@ -711,10 +711,10 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
       if (action == 'voice_status') {
         await telegram.sendMessage(
           chatId,
-          'VOICE STATUS\\n'
+          'VOICE STATUS\n'
           'Voice profile: ${settings.jarvisVoice}\\n'
           'Voice feedback: ${settings.voiceFeedback ? 'Enabled' : 'Disabled'}\\n'
-          'Always-on listening setting: ${settings.jarvisAlwaysOn ? 'Enabled' : 'Disabled'}\\n'
+          'Always-on listening setting: ${settings.jarvisAlwaysOn ? 'Enabled' : 'Disabled'}\n'
           'Microphone capture and listening controls can only be changed on the Android device.',
         );
         return;
