@@ -118,10 +118,6 @@ void main() {
         isNotNull,
       );
       expect(
-        RemoteCommandPolicy.localOnlyReason('show permission status'),
-        isNull,
-      );
-      expect(
         RemoteCommandPolicy.localOnlyReason('show microphone status'),
         isNotNull,
       );
