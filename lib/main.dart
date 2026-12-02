@@ -313,7 +313,7 @@ Future<void> _telegramShowMenu(String chatId, String section) async {
       rows = [
         [['Network audit', 'run:network_audit'], ['Security status', 'run:security_status']],
         [['Arm Sentry', 'run:sentry_arm'], ['Disarm Sentry', 'run:sentry_disarm']],
-        [['Sound radar status', 'run:sound_radar'], ['Airspace radar status', 'run:airspace_radar']],
+        [['Sound radar (device-only)', 'run:sound_radar'], ['Airspace radar status', 'run:airspace_radar']],
         [['Permission audit', 'menu:permissions']],
         [['🏠 Main menu', 'menu:home']],
       ];
@@ -708,6 +708,17 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
         );
         return;
       }
+      if (action == 'voice_status') {
+        await telegram.sendMessage(
+          chatId,
+          'VOICE STATUS\\n'
+          'Voice profile: ${settings.jarvisVoice}\\n'
+          'Voice feedback: ${settings.voiceFeedback ? 'Enabled' : 'Disabled'}\\n'
+          'Always-on listening setting: ${settings.jarvisAlwaysOn ? 'Enabled' : 'Disabled'}\\n'
+          'Microphone capture and listening controls can only be changed on the Android device.',
+        );
+        return;
+      }
       if (action == 'vision_status') {
         final permission = PermissionManagerService.instance;
         await permission.refresh();
@@ -728,7 +739,7 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
         );
         return;
       }
-      if (action == 'identify_music' || action == 'ambient_scan') {
+      if (action == 'identify_music' || action == 'ambient_scan' || action == 'sound_radar') {
         await telegram.sendMessage(
           chatId,
           'This feature uses live microphone/audio sensing. Start it directly from the JARVIS Android app so the microphone permission and active capture are visible on the device.',
