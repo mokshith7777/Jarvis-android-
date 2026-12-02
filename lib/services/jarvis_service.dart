@@ -113,6 +113,9 @@ class JarvisService extends ChangeNotifier {
   bool _initialized = false;
   bool _remoteCommandMode = false;
   String? _remoteTelegramChatId;
+  String? _pendingRemoteActionGoal;
+  String? _pendingRemoteActionChatId;
+  DateTime? _pendingRemoteActionExpiresAt;
   bool _isInJarvisMode = false;
   bool get isInJarvisMode => _isInJarvisMode;
   bool _isAwake = false;
@@ -855,11 +858,51 @@ class JarvisService extends ChangeNotifier {
       return true;
     }
   }
+  bool hasPendingRemoteActionFor(String chatId) =>
+      _pendingRemoteActionGoal != null &&
+      _pendingRemoteActionChatId == chatId &&
+      _pendingRemoteActionExpiresAt != null &&
+      DateTime.now().isBefore(_pendingRemoteActionExpiresAt!);
+
+  Future<String> approvePendingRemoteAction(String chatId) async {
+    if (!hasPendingRemoteActionFor(chatId)) {
+      rejectPendingRemoteAction(chatId);
+      return 'The approval request is missing or expired. Send the command again.';
+    }
+    final goal = _pendingRemoteActionGoal!;
+    _pendingRemoteActionGoal = null;
+    _pendingRemoteActionChatId = null;
+    _pendingRemoteActionExpiresAt = null;
+    final status = await _executor.executeTask(goal, telegramChatId: chatId);
+    final result = status == TaskStatus.success
+        ? 'Approved action completed: $goal'
+        : status == TaskStatus.cancelled
+            ? 'Approved action was cancelled: $goal'
+            : 'Approved action failed: $goal';
+    _lastJarvisSpeech = result;
+    return result;
+  }
+
+  void rejectPendingRemoteAction(String chatId) {
+    if (_pendingRemoteActionChatId != chatId) return;
+    _pendingRemoteActionGoal = null;
+    _pendingRemoteActionChatId = null;
+    _pendingRemoteActionExpiresAt = null;
+  }
+
   /// Processes a voice command through JARVIS intelligence.
   /// Runs the same JARVIS command router for a remote transport such as
   /// Telegram without activating the phone microphone or speaking aloud.
   /// Device actions still pass through the same service/permission checks.
   Future<String> processRemoteCommand(String command, {String? telegramChatId}) async {
+    final normalizedCommand = command.toLowerCase().trim();
+    if (normalizedCommand == 'always on' ||
+        normalizedCommand.contains('enable always on') ||
+        normalizedCommand.contains('activate always on') ||
+        normalizedCommand.contains('start listening') ||
+        normalizedCommand.contains('enable microphone')) {
+      return 'For privacy, microphone activation and always-on listening must be enabled directly on the Android device.';
+    }
     if (_remoteCommandMode) {
       return 'JARVIS is already processing a remote command. Please wait.';
     }
@@ -2922,10 +2965,15 @@ Mastering the boundless road.
         final goal = intent.actionGoal ?? trimmed;
 
         // Foundation: Permission system check before risky actions
-        if (SettingsService.instance.confirmRiskyActions) {
+        if (SettingsService.instance.confirmRiskyActions || _remoteCommandMode) {
           final assessment = SecurityAlertService.instance.evaluateActionRisk(goal);
           if (assessment.requiresConfirmation) {
             final confirmPrompt = 'Sir, this action involves high-risk operations: ${assessment.reason}. Do you confirm execution?';
+            if (_remoteCommandMode && _remoteTelegramChatId != null) {
+              _pendingRemoteActionGoal = goal;
+              _pendingRemoteActionChatId = _remoteTelegramChatId;
+              _pendingRemoteActionExpiresAt = DateTime.now().add(const Duration(minutes: 2));
+            }
             _lastJarvisSpeech = confirmPrompt;
             _phase = JarvisPhase.speaking;
             _statusMessage = 'CONFIRMATION REQUIRED // HIGH RISK';
