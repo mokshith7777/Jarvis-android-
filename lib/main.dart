@@ -14,6 +14,7 @@ import 'services/notes_knowledge_service.dart';
 import 'services/permission_manager_service.dart';
 import 'services/skill_memory_service.dart';
 import 'services/todo_service.dart';
+import 'services/voice_service.dart';
 import 'services/workflow_service.dart';
 import 'services/local_worker_service.dart';
 import 'services/hermes_evolution_service.dart';
@@ -137,6 +138,8 @@ Future<void> _telegramShowMenu(String chatId, String section) async {
           'Always-on: ${settings.jarvisAlwaysOn ? 'Enabled' : 'Disabled'}';
       rows = [
         [['Voice status', 'run:voice_status'], ['Stop voice listening', 'run:voice_stop']],
+        [['Paul', 'voice:paul'], ['Friday', 'voice:friday'], ['Stark', 'voice:stark']],
+        [['Kip', 'voice:kip'], ['Cortana', 'voice:cortana']],
         [['Toggle voice feedback', 'toggle:voice_feedback']],
         [['🏠 Main menu', 'menu:home']],
       ];
@@ -217,12 +220,30 @@ Future<void> _telegramShowMenu(String chatId, String section) async {
           'Workflows: ${settings.jarvisWorkflowsEnabled ? 'Enabled' : 'Disabled'}\n'
           'Local-first privacy: ${settings.localFirstPrivacyMode ? 'Enabled' : 'Disabled'}\n'
           'Risk confirmations: ${settings.confirmRiskyActions ? 'Enabled' : 'Disabled'}\n'
+          'Macro recorder: ${settings.macroRecorderEnabled ? 'Enabled' : 'Disabled'}\n'
+          'Auto speak: ${settings.jarvisAutoSpeakEnabled ? 'Enabled' : 'Disabled'}\n'
+          'JARVIS Eye: ${settings.jarvisEyeEnabled ? 'Enabled' : 'Disabled'}\n'
           'AI keys and connector tokens are never displayed here.';
       rows = [
         [['Toggle skill memory', 'toggle:skills'], ['Toggle workflows', 'toggle:workflows']],
         [['Enable local privacy', 'toggle:privacy'], ['Enable risk confirmations', 'toggle:risk']],
-        [['Voice settings', 'menu:voice'], ['Connector settings', 'menu:connectors']],
+        [['Toggle macro recorder', 'toggle:macro'], ['Toggle auto speak', 'toggle:auto_speak']],
+        [['AI provider', 'menu:providers'], ['Voice settings', 'menu:voice']],
+        [['Connector settings', 'menu:connectors']],
         [['🏠 Main menu', 'menu:home']],
+      ];
+      break;
+    case 'providers':
+      title = '🧠 AI PROVIDER CONFIGURATION\n'
+          'Current provider: ${settings.provider}\nModel: ${settings.model}\n'
+          'Select a provider preset. API keys are never shown or transmitted back to Telegram. Add missing credentials inside the Android app first.';
+      rows = [
+        [['JARVIS Local', 'provider:jarvis_local'], ['Ollama local', 'provider:ollama']],
+        [['Gemini', 'provider:gemini'], ['Groq', 'provider:groq']],
+        [['NVIDIA NIM', 'provider:nvidia'], ['DeepSeek', 'provider:deepseek']],
+        [['OpenAI', 'provider:openai'], ['OpenRouter', 'provider:openrouter']],
+        [['Custom provider', 'prompt:custom_provider']],
+        [['Back to settings', 'menu:settings']],
       ];
       break;
     case 'permissions':
@@ -399,6 +420,30 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
       await _telegramShowMenu(chatId, data.substring(5));
       return;
     }
+    if (data.startsWith('provider:')) {
+      final provider = data.substring(9);
+      if (!SettingsService.providers.containsKey(provider)) {
+        await telegram.sendMessage(chatId, 'Unknown AI provider preset.');
+        return;
+      }
+      if (!['jarvis_local', 'ollama'].contains(provider) && settings.apiKey.trim().isEmpty) {
+        await telegram.sendMessage(chatId, 'Add the API key for this provider inside JARVIS → Settings → AI Intelligence Engine first. The key is not collected through Telegram.');
+        return;
+      }
+      await settings.setProvider(provider);
+      await telegram.sendMessage(chatId, 'AI provider changed to $provider. The model preset was updated.');
+      await _telegramShowMenu(chatId, 'settings');
+      return;
+    }
+    if (data.startsWith('voice:')) {
+      final profile = data.substring(6);
+      if (!['paul', 'friday', 'stark', 'kip', 'cortana'].contains(profile)) return;
+      await settings.setJarvisVoice(profile);
+      await VoiceService.instance.reconfigureVoice(profile);
+      await telegram.sendMessage(chatId, 'Voice profile changed to $profile.');
+      await _telegramShowMenu(chatId, 'voice');
+      return;
+    }
     if (data.startsWith('mode:')) {
       final mode = AppMode.values.firstWhere((m) => m.name == data.substring(5), orElse: () => AppMode.agent);
       await settings.setAppMode(mode);
@@ -422,6 +467,8 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
         case 'workflows': await settings.setJarvisWorkflowsEnabled(!settings.jarvisWorkflowsEnabled); break;
         case 'privacy': await settings.setLocalFirstPrivacyMode(true); break;
         case 'risk': await settings.setConfirmRiskyActions(true); break;
+        case 'macro': await settings.setMacroRecorderEnabled(!settings.macroRecorderEnabled); break;
+        case 'auto_speak': await settings.setJarvisAutoSpeakEnabled(!settings.jarvisAutoSpeakEnabled); break;
         case 'voice_feedback': await settings.setVoiceFeedback(!settings.voiceFeedback); break;
       }
       await telegram.sendMessage(chatId, 'Setting updated: $key.');
@@ -461,6 +508,7 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
         'add_todo': 'Send: Add task TASK TITLE',
         'add_reminder': 'Send: Set a reminder REMINDER DETAILS',
         'connectors': 'Manage connector URLs and credentials inside JARVIS → Settings → Connectors. Secrets are not requested in Telegram.',
+        'custom_provider': 'Configure a custom OpenAI-compatible provider URL, model and API key inside JARVIS → Settings → AI Intelligence Engine. Telegram never asks you to send secrets.',
         'web_search': 'Send: Search the web for TOPIC',
         'news': 'Send: Get latest news about TOPIC',
         'weather': 'Send: Weather in CITY',
