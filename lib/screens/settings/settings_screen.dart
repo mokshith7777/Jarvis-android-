@@ -131,7 +131,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await _settings.setTelegramToken(_tokenController.text.trim());
     await _settings.setTelegramAllowedChats(
       _chatsController.text
-          .split(RegExp(r'[,\\s]+'))
+          .split(RegExp(r'[,\s]+'))
           .where((s) => s.isNotEmpty)
           .toList(),
     );
@@ -194,7 +194,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       await _settings.setTelegramToken(_tokenController.text.trim());
       await _settings.setTelegramAllowedChats(
         _chatsController.text
-            .split(RegExp(r'[,\\s]+'))
+            .split(RegExp(r'[,\s]+'))
             .where((s) => s.isNotEmpty)
             .toList(),
       );
