@@ -54,7 +54,7 @@ Send `/menu` to open the inline-button control center. It is designed to mirror 
 | Research & Tools | Web search, news, weather, translation, sports, finance, vision and screen summarization |
 | Productivity | Notes, tasks, reminders, inbox summary, email triage, message drafting and multi-task planning |
 | Smart Home | Home Assistant status, devices and scenes when configured |
-| Security & Sensors | Sentry, network audit, diagnostics, sound radar and airspace radar |
+| Security & Sensors | Sentry, network audit, diagnostics, local-only sound radar and airspace radar |
 | Media & Creation | Local worker image generation, storyboard/video and media editing when configured |
 | Local Worker | Worker health and supported local processing tasks |
 | More Agent Modules | Air gestures, charging telemetry, commute/traffic, airspace radar, floating copilot, Code Black, Polyglot Diplomat, form filling, storage and automatic recovery status |
@@ -73,7 +73,7 @@ You can also send ordinary natural-language messages. The Telegram bridge forwar
 | `/resume` | Resume a paused task |
 | `/cancel`, `/stop` | Cancel the active task |
 
-High-risk agent actions display an approval prompt in Telegram. Approval is bound to the pending action and expires after two minutes. A rejected or expired action is not executed. Telegram cannot enable or control microphone capture, start/stop listening, capture camera images, or grant/change Android permissions. Those operations require direct interaction with the Android device. Read-only permission and sensor status can be viewed remotely.
+High-risk agent actions display an approval prompt in Telegram. Approval is bound to the pending action and expires after two minutes. A rejected or expired action is not executed. Telegram cannot enable or control microphone capture, start/stop listening, capture camera images, or grant/change Android permissions. Those operations require direct interaction with the Android device. Read-only permission and supported device status can be viewed remotely.
 
 Task results and screenshots are returned only to the originating authorized private chat when available. Memory and task-history deletion use a separate second confirmation in Telegram.
 
