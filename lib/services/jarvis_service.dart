@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -117,6 +118,10 @@ class JarvisService extends ChangeNotifier {
   String? _pendingRemoteActionGoal;
   String? _pendingRemoteActionChatId;
   DateTime? _pendingRemoteActionExpiresAt;
+  String? _pendingRemoteActionApprovalToken;
+
+  static const _remoteCameraBlockedMessage =
+      'Camera capture and camera-based tools must be started directly in the JARVIS Android app.';
   bool _isInJarvisMode = false;
   bool get isInJarvisMode => _isInJarvisMode;
   bool _isAwake = false;
@@ -310,7 +315,7 @@ class JarvisService extends ChangeNotifier {
 
   /// Ensures the Google Assistant style continuous listener is running.
   void ensureAlwaysOnRunning() {
-    if (!SettingsService.instance.jarvisAlwaysOn) return;
+    if (_remoteCommandMode || !SettingsService.instance.jarvisAlwaysOn) return;
     startListening();
   }
 
@@ -579,6 +584,7 @@ class JarvisService extends ChangeNotifier {
 
   /// Begins recording voice input.
   Future<bool> startListening({bool manual = false}) async {
+    if (_remoteCommandMode) return false;
     await _voice.stopSpeaking();
 
     if (manual) {
@@ -859,21 +865,47 @@ class JarvisService extends ChangeNotifier {
       return true;
     }
   }
+  String _createRemoteActionApprovalToken() {
+    final random = Random.secure();
+    return List.generate(24, (_) => random.nextInt(16).toRadixString(16)).join();
+  }
+
+  void _clearPendingRemoteAction() {
+    _pendingRemoteActionGoal = null;
+    _pendingRemoteActionChatId = null;
+    _pendingRemoteActionExpiresAt = null;
+    _pendingRemoteActionApprovalToken = null;
+  }
+
   bool hasPendingRemoteActionFor(String chatId) =>
       _pendingRemoteActionGoal != null &&
       _pendingRemoteActionChatId == chatId &&
       _pendingRemoteActionExpiresAt != null &&
+      _pendingRemoteActionApprovalToken != null &&
       DateTime.now().isBefore(_pendingRemoteActionExpiresAt!);
 
-  Future<String> approvePendingRemoteAction(String chatId) async {
-    if (!hasPendingRemoteActionFor(chatId)) {
-      rejectPendingRemoteAction(chatId);
-      return 'The approval request is missing or expired. Send the command again.';
+  String? pendingRemoteActionApprovalTokenFor(String chatId) =>
+      hasPendingRemoteActionFor(chatId) ? _pendingRemoteActionApprovalToken : null;
+
+  Future<String> approvePendingRemoteAction(
+    String chatId,
+    String approvalToken,
+  ) async {
+    final validPendingAction = hasPendingRemoteActionFor(chatId);
+    final validToken = RemoteCommandPolicy.matchesApprovalToken(
+      expectedToken: _pendingRemoteActionApprovalToken,
+      suppliedToken: approvalToken,
+    );
+    if (!validPendingAction || !validToken) {
+      if (_pendingRemoteActionChatId == chatId &&
+          _pendingRemoteActionExpiresAt != null &&
+          !DateTime.now().isBefore(_pendingRemoteActionExpiresAt!)) {
+        _clearPendingRemoteAction();
+      }
+      return 'The approval request is missing, expired or no longer valid. Send the command again.';
     }
     final goal = _pendingRemoteActionGoal!;
-    _pendingRemoteActionGoal = null;
-    _pendingRemoteActionChatId = null;
-    _pendingRemoteActionExpiresAt = null;
+    _clearPendingRemoteAction();
     final status = await _executor.executeTask(goal, telegramChatId: chatId);
     final result = status == TaskStatus.success
         ? 'Approved action completed: $goal'
@@ -884,11 +916,20 @@ class JarvisService extends ChangeNotifier {
     return result;
   }
 
-  void rejectPendingRemoteAction(String chatId) {
-    if (_pendingRemoteActionChatId != chatId) return;
-    _pendingRemoteActionGoal = null;
-    _pendingRemoteActionChatId = null;
-    _pendingRemoteActionExpiresAt = null;
+  bool rejectPendingRemoteAction(
+    String chatId, {
+    String? approvalToken,
+  }) {
+    if (_pendingRemoteActionChatId != chatId) return false;
+    if (approvalToken != null &&
+        !RemoteCommandPolicy.matchesApprovalToken(
+          expectedToken: _pendingRemoteActionApprovalToken,
+          suppliedToken: approvalToken,
+        )) {
+      return false;
+    }
+    _clearPendingRemoteAction();
+    return true;
   }
 
   /// Processes a voice command through JARVIS intelligence.
@@ -1151,6 +1192,10 @@ class JarvisService extends ChangeNotifier {
         lower.contains('inspect this') ||
         lower.contains('jarvis eye') ||
         lower.contains('what do you see')) {
+      if (_remoteCommandMode) {
+        _lastJarvisSpeech = _remoteCameraBlockedMessage;
+        return;
+      }
       _phase = JarvisPhase.thinking;
       _statusMessage = 'OPTICAL SENSORS ACTIVE // SCANNING';
       notifyListeners();
@@ -1551,6 +1596,10 @@ class JarvisService extends ChangeNotifier {
         lower.contains('split this bill') ||
         lower.contains('solve math') ||
         lower.contains('analyze circuit')) {
+      if (_remoteCommandMode) {
+        _lastJarvisSpeech = _remoteCameraBlockedMessage;
+        return;
+      }
       _phase = JarvisPhase.thinking;
       _statusMessage = 'REAL-TIME OPTICAL HUD SOLVER';
       notifyListeners();
@@ -2727,6 +2776,10 @@ Mastering the boundless road.
 
       case JarvisIntentType.vision:
         final isScreen = trimmed.toLowerCase().contains('screen');
+        if (_remoteCommandMode && !isScreen) {
+          _lastJarvisSpeech = _remoteCameraBlockedMessage;
+          break;
+        }
         final ack = isScreen
             ? 'Scanning active screen elements, sir.'
             : 'Jarvis Eye optical sensors engaged, sir. Inspecting the subject now.';
@@ -2918,6 +2971,10 @@ Mastering the boundless road.
         break;
 
       case JarvisIntentType.opticalSolver:
+        if (_remoteCommandMode) {
+          _lastJarvisSpeech = _remoteCameraBlockedMessage;
+          break;
+        }
         _phase = JarvisPhase.thinking;
         _statusMessage = 'REAL-TIME OPTICAL HUD SOLVER';
         notifyListeners();
@@ -2973,6 +3030,7 @@ Mastering the boundless road.
               _pendingRemoteActionGoal = goal;
               _pendingRemoteActionChatId = _remoteTelegramChatId;
               _pendingRemoteActionExpiresAt = DateTime.now().add(const Duration(minutes: 2));
+              _pendingRemoteActionApprovalToken = _createRemoteActionApprovalToken();
             }
             _lastJarvisSpeech = confirmPrompt;
             _phase = JarvisPhase.speaking;

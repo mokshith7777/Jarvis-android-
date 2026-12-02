@@ -79,6 +79,12 @@ void main() {
         'identify music',
         'scan ambient sound',
         'stop voice listening',
+        'hands free',
+        'continuous listening',
+        'turn on always on',
+        'enable always on',
+        'activate always on',
+        'wake word',
       ]) {
         expect(
           RemoteCommandPolicy.localOnlyReason(command),
@@ -95,6 +101,18 @@ void main() {
         'capture image',
         'run JARVIS Eye',
         'start Optical Solver',
+        'look at this',
+        'what is this',
+        'scan this',
+        'inspect this',
+        'what do you see',
+        'solve this',
+        'solve equation',
+        'inspect error',
+        'split bill',
+        'split this bill',
+        'solve math',
+        'analyze circuit',
       ]) {
         expect(
           RemoteCommandPolicy.localOnlyReason(command),
@@ -131,13 +149,57 @@ void main() {
       );
       expect(
         RemoteCommandPolicy.localOnlyReason('show sound radar status'),
-        isNull,
+        isNotNull,
       );
+      for (final command in [
+        'show microphone status and listen to the room',
+        'show camera status and take a photo',
+        'show permission status and open permission settings',
+      ]) {
+        expect(
+          RemoteCommandPolicy.localOnlyReason(command),
+          isNotNull,
+          reason: command,
+        );
+      }
       expect(
         RemoteCommandPolicy.localOnlyReason(
           'show camera status and open camera',
         ),
         isNotNull,
+      );
+    });
+  });
+
+  group('Telegram action approval tokens', () {
+    test('accepts only the exact non-empty pending-action token', () {
+      expect(
+        RemoteCommandPolicy.matchesApprovalToken(
+          expectedToken: 'a1b2c3d4',
+          suppliedToken: 'a1b2c3d4',
+        ),
+        isTrue,
+      );
+      expect(
+        RemoteCommandPolicy.matchesApprovalToken(
+          expectedToken: 'a1b2c3d4',
+          suppliedToken: 'old-token',
+        ),
+        isFalse,
+      );
+      expect(
+        RemoteCommandPolicy.matchesApprovalToken(
+          expectedToken: null,
+          suppliedToken: 'a1b2c3d4',
+        ),
+        isFalse,
+      );
+      expect(
+        RemoteCommandPolicy.matchesApprovalToken(
+          expectedToken: '',
+          suppliedToken: 'a1b2c3d4',
+        ),
+        isFalse,
       );
     });
   });

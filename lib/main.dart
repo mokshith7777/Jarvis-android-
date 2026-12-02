@@ -399,12 +399,17 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
   await telegram.sendMessage(chatId, '⏳ JARVIS is processing: $command');
   final previousId = executor.historyEntries.isEmpty ? null : executor.historyEntries.first.id;
   final result = await JarvisService.instance.processRemoteCommand(command, telegramChatId: chatId);
-  if (JarvisService.instance.hasPendingRemoteActionFor(chatId)) {
+  final approvalToken =
+      JarvisService.instance.pendingRemoteActionApprovalTokenFor(chatId);
+  if (approvalToken != null) {
     await telegram.sendMessage(
       chatId,
       '$result\n\nThis action requires your explicit approval. This request expires in two minutes.',
       replyMarkup: _tgKeyboard([
-        [['✅ Approve this exact action', 'approve:risky'], ['❌ Reject', 'reject:risky']],
+        [
+          ['✅ Approve this exact action', 'approve:$approvalToken'],
+          ['❌ Reject', 'reject:$approvalToken'],
+        ],
       ]),
     );
     return;
@@ -417,10 +422,17 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
   }
 }
 
-Future<void> _telegramApprovePendingAction(String chatId) async {
+Future<void> _telegramApprovePendingAction(
+  String chatId,
+  String approvalToken,
+) async {
   final telegram = TelegramService.instance;
-  final result = await JarvisService.instance.approvePendingRemoteAction(chatId);
+  final result = await JarvisService.instance.approvePendingRemoteAction(
+    chatId,
+    approvalToken,
+  );
   await telegram.sendMessage(chatId, result);
+  if (result.startsWith('The approval request is missing')) return;
   final shot = await ScreenAutomationService.instance.takeScreenshotBase64();
   if (shot != null) await telegram.sendScreenshot(chatId, shot, caption: 'Approved action result');
 }
@@ -572,13 +584,23 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
       await _telegramShowMenu(chatId, key.startsWith('proactive_') ? 'proactive' : ((key == 'voice_feedback' || key == 'neural_voice') ? 'voice' : 'settings'));
       return;
     }
-    if (data == 'approve:risky') {
-      unawaited(_telegramApprovePendingAction(chatId));
+    if (data.startsWith('approve:')) {
+      unawaited(
+        _telegramApprovePendingAction(chatId, data.substring('approve:'.length)),
+      );
       return;
     }
-    if (data == 'reject:risky') {
-      JarvisService.instance.rejectPendingRemoteAction(chatId);
-      await telegram.sendMessage(chatId, 'Action rejected. Nothing was executed.');
+    if (data.startsWith('reject:')) {
+      final rejected = JarvisService.instance.rejectPendingRemoteAction(
+        chatId,
+        approvalToken: data.substring('reject:'.length),
+      );
+      await telegram.sendMessage(
+        chatId,
+        rejected
+            ? 'Action rejected. Nothing was executed.'
+            : 'This approval request is no longer valid.',
+      );
       return;
     }
     if (data.startsWith('confirm:')) {

@@ -38,39 +38,12 @@ class RemoteCommandPolicy {
     final value = command.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
     if (value.isEmpty) return null;
 
-    // Read-only status requests are safe to answer remotely. If a status
-    // request also contains an action verb, the device-local policy below
-    // still blocks it.
-    const deviceActionVerbs = [
-      'enable',
-      'disable',
-      'start',
-      'stop',
-      'turn on',
-      'turn off',
-      'grant',
-      'revoke',
-      'change',
-      'request',
-      'capture',
-      'record',
-      'open',
-      'activate',
-      'take',
-      'scan',
-    ];
-    final isReadOnlyStatusQuery = value.contains('status') &&
-        !deviceActionVerbs.any(
-          (verb) => RegExp(r'\b' + RegExp.escape(verb) + r'\b')
-              .hasMatch(value),
-        );
-    final mentionsDeviceControl =
-        value.contains('microphone') ||
-        RegExp(r'\bmic\b').hasMatch(value) ||
-        value.contains('camera') ||
-        value.contains('permission') ||
-        value.contains('sound radar');
-    if (isReadOnlyStatusQuery && mentionsDeviceControl) return null;
+    // Only a narrowly phrased, read-only status query is allowed through.
+    // A status phrase cannot mask an action appended to the same command.
+    final isReadOnlyStatusQuery = RegExp(
+      r'^(?:(?:please\s+)?(?:show|display|get|check|what is)\s+)?(?:the\s+)?(?:my\s+)?(?:microphone|mic|camera|permission)(?:\s+permission)?\s+status[.!?]*$',
+    ).hasMatch(value);
+    if (isReadOnlyStatusQuery) return null;
 
     const microphoneActions = [
       'record audio',
@@ -88,6 +61,15 @@ class RemoteCommandPolicy {
       'listen for',
       'enable listening',
       'always on',
+      'hands free',
+      'hands-free',
+      'continuous listening',
+      'turn on always on',
+      'enable always on',
+      'activate always on',
+      'start always on',
+      'wake word',
+      'wake-word',
       'activate wake word',
       'listen to the room',
       'what do you hear',
@@ -131,6 +113,18 @@ class RemoteCommandPolicy {
       'enable camera',
       'scan with camera',
       'scan qr',
+      'look at this',
+      'what is this',
+      'scan this',
+      'inspect this',
+      'what do you see',
+      'solve this',
+      'solve equation',
+      'inspect error',
+      'split bill',
+      'split this bill',
+      'solve math',
+      'analyze circuit',
       'jarvis eye',
       'optical solver',
     ];
@@ -158,6 +152,17 @@ class RemoteCommandPolicy {
     }
 
     return null;
+  }
+
+  /// Matches a one-time Telegram approval token to the exact pending action.
+  static bool matchesApprovalToken({
+    required String? expectedToken,
+    required String suppliedToken,
+  }) {
+    return expectedToken != null &&
+        expectedToken.isNotEmpty &&
+        suppliedToken.isNotEmpty &&
+        expectedToken == suppliedToken;
   }
 
   /// Redacts known configured secrets and common provider-token formats before

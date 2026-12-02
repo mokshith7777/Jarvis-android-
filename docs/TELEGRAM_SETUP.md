@@ -73,7 +73,7 @@ You can also send ordinary natural-language messages. The Telegram bridge forwar
 | `/resume` | Resume a paused task |
 | `/cancel`, `/stop` | Cancel the active task |
 
-High-risk agent actions display an approval prompt in Telegram. Approval is bound to the pending action and expires after two minutes. A rejected or expired action is not executed. Telegram cannot enable or control microphone capture, start/stop listening, capture camera images, or grant/change Android permissions. Those operations require direct interaction with the Android device. Read-only permission and supported device status can be viewed remotely.
+High-risk agent actions display an approval prompt in Telegram. Each approval/rejection button carries a unique, single-use token bound to that exact pending action and expires after two minutes. Stale buttons cannot approve a newer request. A rejected, stale or expired action is not executed. Telegram cannot enable or control microphone capture, start/stop listening, capture camera images, or grant/change Android permissions. Those operations require direct interaction with the Android device. Read-only permission and supported device status can be viewed remotely.
 
 Task results and screenshots are returned only to the originating authorized private chat when available. Memory and task-history deletion use a separate second confirmation in Telegram.
 
