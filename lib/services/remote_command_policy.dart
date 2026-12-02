@@ -74,9 +74,8 @@ class RemoteCommandPolicy {
     ];
     final mentionsMicrophone =
         value.contains('microphone') || RegExp(r'\bmic\b').hasMatch(value);
-    if (microphoneActions.any(value.contains) ||
-        (mentionsMicrophone && !value.contains('status')) ||
-        (value.contains('sound radar') && !value.contains('status'))) {
+    if (microphoneActions.any(value.contains) || mentionsMicrophone ||
+        value.contains('sound radar')) {
       return 'Microphone and listening controls are device-only. Start or stop audio features directly in the JARVIS Android app.';
     }
 
@@ -102,8 +101,7 @@ class RemoteCommandPolicy {
       'optical solver',
     ];
     final mentionsCamera = value.contains('camera');
-    if (cameraActions.any(value.contains) ||
-        (mentionsCamera && !value.contains('status'))) {
+    if (cameraActions.any(value.contains) || mentionsCamera) {
       return 'Camera capture and camera-based tools must be started directly in the JARVIS Android app.';
     }
 
@@ -121,8 +119,7 @@ class RemoteCommandPolicy {
       'disable accessibility',
       'accessibility settings',
     ];
-    if (permissionActions.any(value.contains) ||
-        (value.contains('permission') && !value.contains('status'))) {
+    if (permissionActions.any(value.contains) || value.contains('permission')) {
       return 'Android permission changes are device-only. Review and change permissions directly in Android Settings or the JARVIS app.';
     }
 
