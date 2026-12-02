@@ -43,7 +43,7 @@ Send `/menu` to open the inline-button control center. It is designed to mirror 
 | Dashboard | Agent state, active task, current step, JARVIS phase, accessibility and Telegram status |
 | Agent & Chat | Agent/chat/JARVIS modes, natural-language command routing, pause, resume and cancel |
 | Device & Screen | Screenshot, screen reading, diagnostics, installed apps, usage, network audit, volume and torch |
-| Voice | Voice status, stop listening, voice profiles and voice feedback; microphone activation remains local |
+| Voice | Voice status, voice profiles and voice feedback; microphone capture and listening controls remain local-only |
 | Memory & Skills | Saved facts, learned skills, memory search/add prompts and skill replay prompts |
 | Tasks & Calendar | To-dos, reminders, morning briefing and calendar overview |
 | Workflows | Study/work/cinema/night modes, routines, macro recorder and Hermes self-evolution |
@@ -73,13 +73,13 @@ You can also send ordinary natural-language messages. The Telegram bridge forwar
 | `/resume` | Resume a paused task |
 | `/cancel`, `/stop` | Cancel the active task |
 
-High-risk agent actions display an approval prompt in Telegram. Approval is bound to the pending action and expires after two minutes. A rejected or expired action is not executed. Telegram cannot silently enable microphone capture or grant Android permissions; those require direct interaction with the device. Live audio sensing, camera capture and some overlay/system UI workflows must be started or approved locally.
+High-risk agent actions display an approval prompt in Telegram. Approval is bound to the pending action and expires after two minutes. A rejected or expired action is not executed. Telegram cannot enable or control microphone capture, start/stop listening, capture camera images, or grant/change Android permissions. Those operations require direct interaction with the Android device. Read-only permission and sensor status can be viewed remotely.
 
-Task results and screenshots are returned to the originating private chat when available. Memory and task-history deletion use a separate second confirmation in Telegram.
+Task results and screenshots are returned only to the originating authorized private chat when available. Memory and task-history deletion use a separate second confirmation in Telegram.
 
-## 5. Optional additional chats
+## 5. Optional additional private chats
 
-The **Optional numeric chat IDs** field can allow additional Telegram chats. Keep it empty if only the paired owner chat should control JARVIS. Only add chat IDs you trust. Pairing itself is restricted to private chats.
+The **Allowed Private Chat IDs** field can allow additional one-to-one private Telegram chats. Keep it empty if only the paired owner chat should control JARVIS. Group and supergroup chats are never authorized, even if their IDs are entered. Only add private chat IDs you trust.
 
 ## 6. Troubleshooting
 
