@@ -44,6 +44,7 @@ class TelegramService extends ChangeNotifier {
 
   /// Invoked for each incoming text message from an authorized chat.
   FutureOr<void> Function(String chatId, String text)? onCommand;
+  FutureOr<void> Function(String chatId, String data, String callbackQueryId)? onCallback;
 
   String get _token => SettingsService.instance.telegramToken.trim();
 
@@ -197,7 +198,7 @@ class TelegramService extends ChangeNotifier {
           query: {
             'timeout': '25',
             'offset': '$offset',
-            'allowed_updates': jsonEncode(['message']),
+            'allowed_updates': jsonEncode(['message', 'callback_query']),
           },
         );
         _consecutiveErrors = 0;
@@ -228,6 +229,29 @@ class TelegramService extends ChangeNotifier {
     if (update is! Map) return;
 
     final updateId = update['update_id'];
+    final callback = update['callback_query'];
+    if (callback is Map) {
+      final callbackId = (callback['id'] ?? '').toString();
+      final data = (callback['data'] ?? '').toString();
+      final message = callback['message'];
+      final chat = message is Map ? message['chat'] : null;
+      final chatId = chat is Map ? '${chat['id']}' : '';
+      final settings = SettingsService.instance;
+      final authorized = chatId.isNotEmpty &&
+          ((settings.telegramOwnerChatId.isNotEmpty &&
+                  chatId == settings.telegramOwnerChatId) ||
+              settings.telegramAllowedChats.contains(chatId));
+      if (authorized && onCallback != null) {
+        await onCallback!(chatId, data, callbackId);
+      } else if (callbackId.isNotEmpty) {
+        await answerCallbackQuery(callbackId, text: 'This chat is not authorized.');
+      }
+      if (updateId is int) {
+        await SettingsService.instance.setTelegramUpdateOffset(updateId + 1);
+      }
+      return;
+    }
+
     final message = update['message'];
     if (message is! Map) {
       if (updateId is int) {
@@ -315,12 +339,53 @@ class TelegramService extends ChangeNotifier {
   // Sending
   // ------------------------------------------------------------------
 
-  Future<bool> sendMessage(String chatId, String text) async {
+  Future<bool> sendMessage(
+    String chatId,
+    String text, {
+    Map<String, dynamic>? replyMarkup,
+    String? parseMode,
+  }) async {
     if (_token.isEmpty) return false;
     try {
       await _callApi('sendMessage', body: {
         'chat_id': chatId,
         'text': text.length > 4000 ? '${text.substring(0, 4000)}…' : text,
+        if (replyMarkup != null) 'reply_markup': replyMarkup,
+        if (parseMode != null) 'parse_mode': parseMode,
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> answerCallbackQuery(
+    String callbackQueryId, {
+    String? text,
+    bool showAlert = false,
+  }) async {
+    if (callbackQueryId.isEmpty) return;
+    try {
+      await _callApi('answerCallbackQuery', body: {
+        'callback_query_id': callbackQueryId,
+        if (text != null) 'text': text,
+        'show_alert': showAlert,
+      });
+    } catch (_) {}
+  }
+
+  Future<bool> editMessage(
+    String chatId,
+    int messageId,
+    String text, {
+    Map<String, dynamic>? replyMarkup,
+  }) async {
+    try {
+      await _callApi('editMessageText', body: {
+        'chat_id': chatId,
+        'message_id': messageId,
+        'text': text.length > 4000 ? '${text.substring(0, 4000)}…' : text,
+        if (replyMarkup != null) 'reply_markup': replyMarkup,
       });
       return true;
     } catch (_) {
