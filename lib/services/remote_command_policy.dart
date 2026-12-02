@@ -120,7 +120,8 @@ class RemoteCommandPolicy {
       'disable accessibility',
       'accessibility settings',
     ];
-    if (permissionActions.any(value.contains)) {
+    if (permissionActions.any(value.contains) ||
+        (value.contains('permission') && !value.contains('status'))) {
       return 'Android permission changes are device-only. Review and change permissions directly in Android Settings or the JARVIS app.';
     }
 
