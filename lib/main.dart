@@ -13,7 +13,6 @@ import 'services/conversational_memory_service.dart';
 import 'services/notes_knowledge_service.dart';
 import 'services/permission_manager_service.dart';
 import 'services/phone_storage_service.dart';
-import 'services/recovery_engine.dart';
 import 'services/skill_memory_service.dart';
 import 'services/todo_service.dart';
 import 'services/voice_service.dart';
@@ -651,23 +650,20 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
       if (action == 'vision_status') {
         final permission = await PermissionManagerService.instance;
         await permission.refresh();
-        final camera = permission.permissions.where((p) => p.type == AppPermissionType.camera).firstOrNull;
+        final cameraPermissions = permission.permissions.where((p) => p.type == AppPermissionType.camera).toList();
+        final cameraGranted = cameraPermissions.isNotEmpty && cameraPermissions.first.isGranted;
         await telegram.sendMessage(
           chatId,
           'JARVIS Eye: ${settings.jarvisEyeEnabled ? 'Enabled in settings' : 'Disabled'}\\n'
-          'Camera permission: ${camera?.isGranted == true ? 'Granted' : 'Not granted'}\\n'
+          'Camera permission: ${cameraGranted ? 'Granted' : 'Not granted'}\\n'
           'Camera capture must be started from the Android app.',
         );
         return;
       }
       if (action == 'recovery') {
-        final recovery = RecoveryEngine.instance;
         await telegram.sendMessage(
           chatId,
-          'Agent recovery status\\n'
-          'Repeating actions: ${recovery.isRepeatingActions}\\n'
-          'Screen stuck: ${recovery.isScreenStuck}\\n'
-          'Recovery recommended: ${recovery.shouldRecover}',
+          'JARVIS Recovery Engine runs automatically inside the screen-agent task loop. It detects repeated actions and stuck screens and applies fallback strategies; it does not need a separate remote start command.',
         );
         return;
       }
