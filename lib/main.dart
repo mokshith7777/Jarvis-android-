@@ -270,7 +270,7 @@ Future<void> _telegramShowMenu(String chatId, String section) async {
       ];
       break;
     case 'tools':
-      title = '🔎 RESEARCH & TOOLS\\n'
+      title = '🔎 RESEARCH & TOOLS\n'
           'Web research, news, weather, translation, sports, finance and vision utilities available through JARVIS tools.';
       rows = [
         [['Web search…', 'prompt:web_search'], ['Latest news…', 'prompt:news']],
@@ -281,7 +281,7 @@ Future<void> _telegramShowMenu(String chatId, String section) async {
       ];
       break;
     case 'productivity':
-      title = '📨 PRODUCTIVITY & COMMUNICATION\\n'
+      title = '📨 PRODUCTIVITY & COMMUNICATION\n'
           'Notes, reminders, calendar, inbox, email triage, message drafting, form assistance and multi-task planning.';
       rows = [
         [['Notes…', 'prompt:notes'], ['Search notes…', 'prompt:notes_search']],
@@ -292,7 +292,7 @@ Future<void> _telegramShowMenu(String chatId, String section) async {
       ];
       break;
     case 'smarthome':
-      title = '🏠 SMART HOME\\n'
+      title = '🏠 SMART HOME\n'
           'Home Assistant connection status and device controls. Only configured, reachable local services can be controlled.';
       rows = [
         [['Refresh smart devices', 'run:smart_home_status']],
@@ -302,7 +302,7 @@ Future<void> _telegramShowMenu(String chatId, String section) async {
       ];
       break;
     case 'security':
-      title = '🛡 SECURITY & SENSORS\\n'
+      title = '🛡 SECURITY & SENSORS\n'
           'Security alerts, network audit, Sentry, device diagnostics, sound radar and airspace awareness. Sensor features require local permissions and visible activation.';
       rows = [
         [['Network audit', 'run:network_audit'], ['Security status', 'run:security_status']],
@@ -313,7 +313,7 @@ Future<void> _telegramShowMenu(String chatId, String section) async {
       ];
       break;
     case 'media':
-      title = '🎬 MEDIA & CREATION\\n'
+      title = '🎬 MEDIA & CREATION\n'
           'Local worker capabilities for image generation, storyboard/video jobs, media editing and creative tasks. Availability depends on a configured local worker.';
       rows = [
         [['Worker status', 'menu:worker']],
@@ -326,11 +326,11 @@ Future<void> _telegramShowMenu(String chatId, String section) async {
       String workerStatus;
       try {
         final health = await LocalWorkerService.instance.health();
-        workerStatus = 'Online\\n${health.entries.map((e) => '${e.key}: ${e.value}').take(8).join('\\n')}';
+        workerStatus = 'Online\n${health.entries.map((e) => '${e.key}: ${e.value}').take(8).join('\n')}';
       } catch (error) {
         workerStatus = 'Unavailable: $error';
       }
-      title = '🧩 LOCAL WORKER\\n$workerStatus\\n\\nThe local worker must be configured and reachable from the Android app. No cloud worker is assumed.';
+      title = '🧩 LOCAL WORKER\n$workerStatus\n\nThe local worker must be configured and reachable from the Android app. No cloud worker is assumed.';
       rows = [
         [['Browse…', 'prompt:worker_browse'], ['Generate image…', 'prompt:generate_image']],
         [['Storyboard video…', 'prompt:storyboard'], ['Edit video…', 'prompt:edit_video']],
@@ -365,7 +365,7 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
   if (JarvisService.instance.hasPendingRemoteActionFor(chatId)) {
     await telegram.sendMessage(
       chatId,
-      '$result\\n\\nThis action requires your explicit approval. This request expires in two minutes.',
+      '$result\n\nThis action requires your explicit approval. This request expires in two minutes.',
       replyMarkup: _tgKeyboard([
         [['✅ Approve this exact action', 'approve:risky'], ['❌ Reject', 'reject:risky']],
       ]),
