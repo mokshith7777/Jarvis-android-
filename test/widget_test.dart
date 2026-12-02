@@ -151,7 +151,10 @@ void main() {
 
     // Change an unrelated setting — this used to reset the Model field
     // back to the provider default.
-    await tester.tap(find.text('Send system prompt'));
+    final sendPromptFinder = find.text('Send system prompt');
+    await tester.ensureVisible(sendPromptFinder);
+    await tester.pumpAndSettle();
+    await tester.tap(sendPromptFinder);
     await tester.pump(const Duration(seconds: 1));
 
     final modelField = tester.widget<TextField>(
