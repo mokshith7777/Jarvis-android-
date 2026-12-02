@@ -882,7 +882,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ],
           ),
-          if (_telegramPairingCode != null) ...[
+          if (_telegramPairingCode != null && _telegram.hasPendingPairCode) ...[
             const SizedBox(height: 12),
             Container(
               width: double.infinity,
