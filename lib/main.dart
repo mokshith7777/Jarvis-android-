@@ -268,11 +268,19 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
   await telegram.sendMessage(chatId, '⏳ JARVIS is processing: $command');
   final previousId = executor.historyEntries.isEmpty ? null : executor.historyEntries.first.id;
   final result = await JarvisService.instance.processRemoteCommand(command, telegramChatId: chatId);
+  if (JarvisService.instance.hasPendingRemoteActionFor(chatId)) {
+    await telegram.sendMessage(
+      chatId,
+      '$result\\n\\nThis action requires your explicit approval. This request expires in two minutes.',
+      replyMarkup: _tgKeyboard([
+        [['✅ Approve this exact action', 'approve:risky'], ['❌ Reject', 'reject:risky']],
+      ]),
+    );
+    return;
+  }
   final currentId = executor.historyEntries.isEmpty ? null : executor.historyEntries.first.id;
-  if (currentId == previousId) {
-    await telegram.sendMessage(chatId, result);
-  } else {
-    await telegram.sendMessage(chatId, result);
+  await telegram.sendMessage(chatId, result);
+  if (currentId != previousId) {
     final shot = await ScreenAutomationService.instance.takeScreenshotBase64();
     if (shot != null) await telegram.sendScreenshot(chatId, shot, caption: 'JARVIS final device state');
   }
@@ -347,6 +355,18 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
       }
       await telegram.sendMessage(chatId, 'Setting updated: $key.');
       await _telegramShowMenu(chatId, 'settings');
+      return;
+    }
+    if (data == 'approve:risky') {
+      final result = await JarvisService.instance.approvePendingRemoteAction(chatId);
+      await telegram.sendMessage(chatId, result);
+      final shot = await ScreenAutomationService.instance.takeScreenshotBase64();
+      if (shot != null) await telegram.sendScreenshot(chatId, shot, caption: 'Approved action result');
+      return;
+    }
+    if (data == 'reject:risky') {
+      JarvisService.instance.rejectPendingRemoteAction(chatId);
+      await telegram.sendMessage(chatId, 'Action rejected. Nothing was executed.');
       return;
     }
     if (data.startsWith('confirm:')) {
