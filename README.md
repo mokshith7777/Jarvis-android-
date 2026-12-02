@@ -28,8 +28,7 @@ GitHub **Packages is not used** for this project. APK distribution is via Releas
 - Optional local Termux worker.
 - User-driven Android app/screen workflows.
 - Local task history, settings, and optional indexing.
-- Telegram remote control center for JARVIS PRO: dashboard, agent/chat modes, device automation, memory, skills, tasks, workflows, connectors, settings, permissions, productivity, research and local-worker modules.
-- Optional integrations such as Home Assistant.
+- Optional integrations such as Telegram and Home Assistant.
 
 These features may request sensitive permissions. Enable only features you use and review each permission before granting it.
 
@@ -77,7 +76,6 @@ Suggested topics: `android`, `flutter`, `dart`, `ai-assistant`, `voice-assistant
 - [Security report](SECURITY.md)
 - [Changelog](CHANGELOG.md)
 - [Architecture](docs/ARCHITECTURE.md)
-- [Telegram setup and troubleshooting](docs/TELEGRAM_SETUP.md)
 - [Issues](https://github.com/mokshith7777/Jarvis-android-/issues)
 
 ## License
