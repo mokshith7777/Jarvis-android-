@@ -62,10 +62,10 @@ class RemoteCommandPolicy {
       'microphone capture',
       'access microphone',
     ];
+    final mentionsMicrophone =
+        value.contains('microphone') || RegExp(r'\bmic\b').hasMatch(value);
     if (microphoneActions.any(value.contains) ||
-        (RegExp(r'\bmic\b').hasMatch(value) &&
-            RegExp(r'\b(enable|disable|start|stop|turn on|turn off|record|capture|access)\b')
-                .hasMatch(value))) {
+        (mentionsMicrophone && !value.contains('status'))) {
       return 'Microphone and listening controls are device-only. Start or stop audio features directly in the JARVIS Android app.';
     }
 
@@ -84,7 +84,9 @@ class RemoteCommandPolicy {
       'jarvis eye',
       'optical solver',
     ];
-    if (cameraActions.any(value.contains)) {
+    final mentionsCamera = value.contains('camera');
+    if (cameraActions.any(value.contains) ||
+        (mentionsCamera && !value.contains('status'))) {
       return 'Camera capture and camera-based tools must be started directly in the JARVIS Android app.';
     }
 
