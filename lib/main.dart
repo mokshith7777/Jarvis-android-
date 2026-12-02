@@ -229,6 +229,8 @@ Future<void> _telegramShowMenu(String chatId, String section) async {
         [['Enable local privacy', 'toggle:privacy'], ['Enable risk confirmations', 'toggle:risk']],
         [['Toggle macro recorder', 'toggle:macro'], ['Toggle auto speak', 'toggle:auto_speak']],
         [['AI provider', 'menu:providers'], ['Voice settings', 'menu:voice']],
+        [['Max steps 10', 'steps:10'], ['Max steps 20', 'steps:20'], ['Max steps 30', 'steps:30']],
+        [['Delay 500 ms', 'delay:500'], ['Delay 1200 ms', 'delay:1200'], ['Delay 2000 ms', 'delay:2000']],
         [['Connector settings', 'menu:connectors']],
         [['🏠 Main menu', 'menu:home']],
       ];
@@ -432,6 +434,22 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
       }
       await settings.setProvider(provider);
       await telegram.sendMessage(chatId, 'AI provider changed to $provider. The model preset was updated.');
+      await _telegramShowMenu(chatId, 'settings');
+      return;
+    }
+    if (data.startsWith('steps:')) {
+      final value = int.tryParse(data.substring(6));
+      if (value == null || value < 3 || value > 40) return;
+      await settings.setMaxSteps(value);
+      await telegram.sendMessage(chatId, 'Agent maximum steps set to $value.');
+      await _telegramShowMenu(chatId, 'settings');
+      return;
+    }
+    if (data.startsWith('delay:')) {
+      final value = int.tryParse(data.substring(6));
+      if (value == null || value < 200 || value > 10000) return;
+      await settings.setStepDelayMs(value);
+      await telegram.sendMessage(chatId, 'Agent step delay set to $value ms.');
       await _telegramShowMenu(chatId, 'settings');
       return;
     }
