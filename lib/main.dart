@@ -78,7 +78,10 @@ Future<void> _telegramShowMenu(String chatId, String section) async {
         [['🧠 Memory & Skills', 'menu:memory'], ['📅 Tasks & Calendar', 'menu:tasks']],
         [['⚙️ Workflows', 'menu:workflows'], ['🔌 Connectors', 'menu:connectors']],
         [['🛠 App Settings', 'menu:settings'], ['🔐 Permissions', 'menu:permissions']],
-        [['📜 Task History', 'menu:history'], ['❔ Help', 'menu:help']],
+        [['📜 Task History', 'menu:history'], ['🔎 Research & Tools', 'menu:tools']],
+        [['📨 Productivity', 'menu:productivity'], ['🏠 Smart Home', 'menu:smarthome']],
+        [['🛡 Security & Sensors', 'menu:security'], ['🎬 Media & Creation', 'menu:media']],
+        [['🧩 Local Worker', 'menu:worker'], ['❔ Help', 'menu:help']],
       ];
       break;
     case 'dashboard':
@@ -217,7 +220,7 @@ Future<void> _telegramShowMenu(String chatId, String section) async {
           'AI keys and connector tokens are never displayed here.';
       rows = [
         [['Toggle skill memory', 'toggle:skills'], ['Toggle workflows', 'toggle:workflows']],
-        [['Toggle local privacy', 'toggle:privacy'], ['Toggle risk confirmations', 'toggle:risk']],
+        [['Enable local privacy', 'toggle:privacy'], ['Enable risk confirmations', 'toggle:risk']],
         [['Voice settings', 'menu:voice'], ['Connector settings', 'menu:connectors']],
         [['🏠 Main menu', 'menu:home']],
       ];
@@ -241,6 +244,74 @@ Future<void> _telegramShowMenu(String chatId, String section) async {
       rows = [
         [['Refresh history', 'menu:history'], ['Clear history', 'confirm:clear_history']],
         [['🏠 Main menu', 'menu:home']],
+      ];
+      break;
+    case 'tools':
+      title = '🔎 RESEARCH & TOOLS\\n'
+          'Web research, news, weather, translation, sports, finance and vision utilities available through JARVIS tools.';
+      rows = [
+        [['Web search…', 'prompt:web_search'], ['Latest news…', 'prompt:news']],
+        [['Weather…', 'prompt:weather'], ['Translate…', 'prompt:translate']],
+        [['Sports update…', 'prompt:sports'], ['Market quote…', 'prompt:finance']],
+        [['Solve from camera/screen', 'prompt:optical_solver'], ['Summarize screen', 'run:read_screen']],
+        [['🏠 Main menu', 'menu:home']],
+      ];
+      break;
+    case 'productivity':
+      title = '📨 PRODUCTIVITY & COMMUNICATION\\n'
+          'Notes, reminders, calendar, inbox, email triage, message drafting, form assistance and multi-task planning.';
+      rows = [
+        [['Notes…', 'prompt:notes'], ['Search notes…', 'prompt:notes_search']],
+        [['Add to-do…', 'prompt:add_todo'], ['Add reminder…', 'prompt:add_reminder']],
+        [['Email triage…', 'prompt:email_triage'], ['Draft message…', 'prompt:draft_message']],
+        [['Inbox summary', 'run:inbox_summary'], ['Plan multiple tasks…', 'prompt:brain_dump']],
+        [['🏠 Main menu', 'menu:home']],
+      ];
+      break;
+    case 'smarthome':
+      title = '🏠 SMART HOME\\n'
+          'Home Assistant connection status and device controls. Only configured, reachable local services can be controlled.';
+      rows = [
+        [['Refresh smart devices', 'run:smart_home_status']],
+        [['Turn lights on', 'run:smart_home_on'], ['Turn lights off', 'run:smart_home_off']],
+        [['Toggle device…', 'prompt:smart_home_device'], ['Run a scene…', 'prompt:smart_home_scene']],
+        [['🏠 Main menu', 'menu:home']],
+      ];
+      break;
+    case 'security':
+      title = '🛡 SECURITY & SENSORS\\n'
+          'Security alerts, network audit, Sentry, device diagnostics, sound radar and airspace awareness. Sensor features require local permissions and visible activation.';
+      rows = [
+        [['Network audit', 'run:network_audit'], ['Security status', 'run:security_status']],
+        [['Arm Sentry', 'run:sentry_arm'], ['Disarm Sentry', 'run:sentry_disarm']],
+        [['Sound radar status', 'run:sound_radar'], ['Airspace radar status', 'run:airspace_radar']],
+        [['Permission audit', 'menu:permissions']],
+        [['🏠 Main menu', 'menu:home']],
+      ];
+      break;
+    case 'media':
+      title = '🎬 MEDIA & CREATION\\n'
+          'Local worker capabilities for image generation, storyboard/video jobs, media editing and creative tasks. Availability depends on a configured local worker.';
+      rows = [
+        [['Worker status', 'menu:worker']],
+        [['Generate image…', 'prompt:generate_image'], ['Storyboard video…', 'prompt:storyboard']],
+        [['Edit video…', 'prompt:edit_video'], ['Find media…', 'prompt:media_search']],
+        [['🏠 Main menu', 'menu:home']],
+      ];
+      break;
+    case 'worker':
+      String workerStatus;
+      try {
+        final health = await LocalWorkerService.instance.health();
+        workerStatus = 'Online\\n${health.entries.map((e) => '${e.key}: ${e.value}').take(8).join('\\n')}';
+      } catch (error) {
+        workerStatus = 'Unavailable: $error';
+      }
+      title = '🧩 LOCAL WORKER\\n$workerStatus\\n\\nThe local worker must be configured and reachable from the Android app. No cloud worker is assumed.';
+      rows = [
+        [['Browse…', 'prompt:worker_browse'], ['Generate image…', 'prompt:generate_image']],
+        [['Storyboard video…', 'prompt:storyboard'], ['Edit video…', 'prompt:edit_video']],
+        [['Refresh status', 'menu:worker'], ['🏠 Main menu', 'menu:home']],
       ];
       break;
     case 'help':
@@ -349,8 +420,8 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
       switch (key) {
         case 'skills': await settings.setSkillsEnabled(!settings.skillsEnabled); break;
         case 'workflows': await settings.setJarvisWorkflowsEnabled(!settings.jarvisWorkflowsEnabled); break;
-        case 'privacy': await settings.setLocalFirstPrivacyMode(!settings.localFirstPrivacyMode); break;
-        case 'risk': await settings.setConfirmRiskyActions(!settings.confirmRiskyActions); break;
+        case 'privacy': await settings.setLocalFirstPrivacyMode(true); break;
+        case 'risk': await settings.setConfirmRiskyActions(true); break;
         case 'voice_feedback': await settings.setVoiceFeedback(!settings.voiceFeedback); break;
       }
       await telegram.sendMessage(chatId, 'Setting updated: $key.');
@@ -390,6 +461,26 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
         'add_todo': 'Send: Add task TASK TITLE',
         'add_reminder': 'Send: Set a reminder REMINDER DETAILS',
         'connectors': 'Manage connector URLs and credentials inside JARVIS → Settings → Connectors. Secrets are not requested in Telegram.',
+        'web_search': 'Send: Search the web for TOPIC',
+        'news': 'Send: Get latest news about TOPIC',
+        'weather': 'Send: Weather in CITY',
+        'translate': 'Send: Translate TEXT to LANGUAGE',
+        'sports': 'Send: Give me the latest sports update for TEAM or SPORT',
+        'finance': 'Send: Get a market quote for SYMBOL',
+        'optical_solver': 'Open the JARVIS app, point the camera at the problem, and activate Optical Solver. Camera use remains local and permission-gated.',
+        'notes': 'Send: Remember NOTE TITLE: NOTE CONTENT',
+        'notes_search': 'Send: Search notes for KEYWORD',
+        'email_triage': 'Paste the email text you want JARVIS to triage. Avoid sharing passwords or authentication codes.',
+        'draft_message': 'Send: Draft a message to RECIPIENT about TOPIC',
+        'inbox_summary': 'Send: Summarize my notification inbox',
+        'brain_dump': 'Send your unstructured list of tasks and ask JARVIS to break it into a plan.',
+        'smart_home_device': 'Send: Turn on DEVICE NAME or Turn off DEVICE NAME',
+        'smart_home_scene': 'Send: Activate smart home scene SCENE NAME',
+        'generate_image': 'Send: Generate an image of DESCRIPTION',
+        'storyboard': 'Send: Create a storyboard video about TOPIC',
+        'edit_video': 'Send: Edit video at LOCAL FILE PATH',
+        'media_search': 'Send: Find media about TOPIC',
+        'worker_browse': 'Send: Browse the local worker for QUERY',
       };
       await telegram.sendMessage(chatId, prompts[prompt] ?? 'Send the details as your next Telegram message.');
       return;
@@ -417,7 +508,24 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
         'cinema_mode': 'activate cinema mode',
         'night_mode': 'activate night mode',
         'self_evolve': 'run JARVIS Hermes self evolution',
+        'security_status': 'show JARVIS security alert and Sentry status',
+        'sentry_arm': 'arm JARVIS Sentry security monitor',
+        'sentry_disarm': 'disarm JARVIS Sentry security monitor',
+        'sound_radar': 'show sound radar status',
+        'airspace_radar': 'show airspace radar status',
+        'smart_home_status': 'show smart home device status',
+        'smart_home_on': 'turn on the default smart home light',
+        'smart_home_off': 'turn off the default smart home light',
       };
+      if (action == 'screenshot') {
+        final shot = await ScreenAutomationService.instance.takeScreenshotBase64();
+        if (shot == null) {
+          await telegram.sendMessage(chatId, 'Screenshot unavailable. Check Android screen-capture/accessibility permissions.');
+        } else {
+          await telegram.sendScreenshot(chatId, shot);
+        }
+        return;
+      }
       final command = commands[action];
       if (command == null) {
         await telegram.sendMessage(chatId, 'This control is not available yet.');
