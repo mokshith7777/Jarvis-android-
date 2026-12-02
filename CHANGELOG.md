@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-03 — Expand Telegram into the JARVIS PRO remote control center
+
+- Added Telegram inline keyboards and callback-query support for navigable subsystem menus.
+- Added feature sections for dashboard, agent/chat modes, device/screen, voice, memory/skills, tasks/calendar, workflows, connectors, app settings, permissions, history, research/tools, productivity, smart home, security/sensors, media/creation and local worker.
+- Routed Telegram natural-language requests through the shared JARVIS command router rather than only the screen-task executor.
+- Added remote-aware speech handling so Telegram requests do not activate microphone capture or speak responses aloud on the phone.
+- Connected screen-agent tasks to their originating Telegram chat for results and screenshots.
+- Added expiring, exact-action approval buttons for high-risk remote agent actions.
+- Added provider presets and voice-profile selection without exposing API keys or connector credentials.
+- Kept microphone activation, Android permission grants and sensitive local setup on-device.
+- Updated Telegram setup documentation to describe feature coverage and runtime limits.
+
 ## 2026-12-03 — Telegram bridge setup and pairing rework
 
 - Added Telegram token validation using `getMe` and a webhook compatibility check before polling.
