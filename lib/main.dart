@@ -47,6 +47,18 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
 
   telegram.onCommand = (chatId, text) async {
     final lower = text.toLowerCase();
+    if (lower == '/start' || lower == '/help') {
+      await telegram.sendMessage(
+        chatId,
+        'JARVIS PRO remote chat is connected. Send a normal message to ask '
+        'JARVIS to perform a task. Available commands:\n'
+        '/status — device and automation status\n'
+        '/screenshot — send the current screen (when permission is available)\n'
+        '/cancel — cancel the active task\n'
+        '/help — show this help',
+      );
+      return;
+    }
     if (lower == '/status') {
       final running = executor.isBusy
           ? 'Running "${executor.currentGoal}" (step ${executor.step})'
