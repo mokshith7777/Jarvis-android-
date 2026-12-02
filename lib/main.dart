@@ -571,7 +571,7 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
         case 'neural_voice': await settings.setUseNeuralVoice(!settings.useNeuralVoice); await VoiceService.instance.reconfigureVoice(); break;
       }
       await telegram.sendMessage(chatId, 'Setting updated: $key.');
-      await _telegramShowMenu(chatId, key.startsWith('proactive_') ? 'proactive' : (key == 'voice_feedback' ? 'voice' : 'settings'));
+      await _telegramShowMenu(chatId, key.startsWith('proactive_') ? 'proactive' : ((key == 'voice_feedback' || key == 'neural_voice') ? 'voice' : 'settings'));
       return;
     }
     if (data == 'approve:risky') {
