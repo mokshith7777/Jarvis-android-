@@ -112,6 +112,7 @@ class JarvisService extends ChangeNotifier {
 
   bool _initialized = false;
   bool _remoteCommandMode = false;
+  String? _remoteTelegramChatId;
   bool _isInJarvisMode = false;
   bool get isInJarvisMode => _isInJarvisMode;
   bool _isAwake = false;
@@ -858,11 +859,12 @@ class JarvisService extends ChangeNotifier {
   /// Runs the same JARVIS command router for a remote transport such as
   /// Telegram without activating the phone microphone or speaking aloud.
   /// Device actions still pass through the same service/permission checks.
-  Future<String> processRemoteCommand(String command) async {
+  Future<String> processRemoteCommand(String command, {String? telegramChatId}) async {
     if (_remoteCommandMode) {
       return 'JARVIS is already processing a remote command. Please wait.';
     }
     _remoteCommandMode = true;
+    _remoteTelegramChatId = telegramChatId;
     try {
       await processCommand(command);
       final result = _lastJarvisSpeech.trim();
@@ -873,6 +875,7 @@ class JarvisService extends ChangeNotifier {
       return result;
     } finally {
       _remoteCommandMode = false;
+      _remoteTelegramChatId = null;
     }
   }
 
@@ -2948,7 +2951,7 @@ Mastering the boundless road.
         // 2. Execute automation task on device
         _phase = JarvisPhase.executing;
         notifyListeners();
-        final status = await _executor.executeTask(goal);
+        final status = await _executor.executeTask(goal, telegramChatId: _remoteTelegramChatId);
 
         // 3. Deliver completion with caring follow-up
         _phase = JarvisPhase.speaking;
