@@ -148,16 +148,21 @@ void main() {
       const botToken = 'bot123456:abcdefghijklmnopqrstuvwxyzABCDE';
       const apiKey = 'sk-abcdefghijklmnopqrstuvwxyz123456';
       const bearer = 'Bearer abcdefghijklmnopqrstuvwxyz123456';
+      const homeAssistantSecret = 'ha-long-lived-token-123456789';
+      const genericToken = 'token=generic-access-token-123456';
 
       final result = RemoteCommandPolicy.sanitizeOutboundText(
-        'configured=$configuredSecret bot=$botToken key=$apiKey auth=$bearer',
-        secrets: const [configuredSecret],
+        'configured=$configuredSecret bot=$botToken key=$apiKey auth=$bearer '
+        'homeAssistant=$homeAssistantSecret $genericToken',
+        secrets: const [configuredSecret, homeAssistantSecret],
       );
 
       expect(result, isNot(contains(configuredSecret)));
       expect(result, isNot(contains(botToken)));
       expect(result, isNot(contains(apiKey)));
       expect(result, isNot(contains(bearer)));
+      expect(result, isNot(contains(homeAssistantSecret)));
+      expect(result, isNot(contains('generic-access-token-123456')));
       expect(result, contains('[REDACTED]'));
     });
 
