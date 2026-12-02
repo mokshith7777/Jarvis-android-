@@ -123,15 +123,19 @@ void main() {
       );
       expect(
         RemoteCommandPolicy.localOnlyReason('show microphone status'),
-        isNull,
+        isNotNull,
       );
       expect(
         RemoteCommandPolicy.localOnlyReason('show camera status'),
-        isNull,
+        isNotNull,
+      );
+      expect(
+        RemoteCommandPolicy.localOnlyReason('show permission status'),
+        isNotNull,
       );
       expect(
         RemoteCommandPolicy.localOnlyReason('show sound radar status'),
-        isNull,
+        isNotNull,
       );
     });
   });
