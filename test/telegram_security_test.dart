@@ -104,7 +104,7 @@ void main() {
       }
     });
 
-    test('blocks permission changes but allows read-only status queries', () {
+    test('blocks remote permission and sensor access requests', () {
       expect(
         RemoteCommandPolicy.localOnlyReason('grant camera permission'),
         isNotNull,
