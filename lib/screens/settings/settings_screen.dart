@@ -131,12 +131,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await _settings.setTelegramToken(_tokenController.text.trim());
     await _settings.setTelegramAllowedChats(
       _chatsController.text
-          .split(RegExp(r'[,\s]+'))
+          .split(RegExp(r'[,\\s]+'))
           .where((s) => s.isNotEmpty)
           .toList(),
     );
+    var message = 'Telegram settings saved.';
     if (_settings.telegramEnabled) {
-      await _telegram.restart();
+      try {
+        await _telegram.restart();
+        message = 'Telegram settings saved and connection restarted.';
+      } catch (error) {
+        await _settings.setTelegramEnabled(false);
+        message = 'Settings saved, but Telegram could not reconnect: $error';
+      }
     }
     if (!mounted) return;
     setState(() {});
@@ -144,16 +151,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: const Row(
-            children: [
-              Icon(Icons.check_circle_outline, color: Colors.greenAccent, size: 20),
-              SizedBox(width: 10),
-              Text('Telegram configuration saved & reloaded'),
-            ],
-          ),
-          duration: const Duration(seconds: 2),
+          content: Text(message),
+          duration: const Duration(seconds: 3),
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         ),
       );
   }
@@ -863,7 +863,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: _tokenController.text.trim().isEmpty
+                  onPressed: _tokenController.text.trim().isEmpty || _telegramDirty
                       ? null
                       : _testTelegramConnection,
                   icon: const Icon(Icons.wifi_tethering_rounded, size: 17),
@@ -873,7 +873,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: owner.isEmpty ? _generateTelegramPairingCode : null,
+                  onPressed: owner.isEmpty && _telegram.isRunning
+                      ? _generateTelegramPairingCode
+                      : null,
                   icon: const Icon(Icons.link_rounded, size: 17),
                   label: const Text('Generate pairing code'),
                 ),
