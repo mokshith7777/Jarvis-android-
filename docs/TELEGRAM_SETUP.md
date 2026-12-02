@@ -34,18 +34,46 @@ Pairing is intentionally started from the Android app. An unknown Telegram user 
 
 The pairing code is generated locally, held in memory, expires after five minutes, and can be used once. If it expires, generate a new one. To transfer ownership, use **Unpair** first and then generate a fresh code.
 
-## 4. Use the bot
+## 4. Use Telegram as the JARVIS control center
 
-Send ordinary text to ask JARVIS to run a task. Available commands:
+Send `/menu` to open the inline-button control center. It is designed to mirror the major capability areas of the Android app:
+
+| Telegram section | App capabilities surfaced |
+|---|---|
+| Dashboard | Agent state, active task, current step, JARVIS phase, accessibility and Telegram status |
+| Agent & Chat | Agent/chat/JARVIS modes, natural-language command routing, pause, resume and cancel |
+| Device & Screen | Screenshot, screen reading, diagnostics, installed apps, usage, network audit, volume and torch |
+| Voice | Voice status, stop listening, voice profiles and voice feedback; microphone activation remains local |
+| Memory & Skills | Saved facts, learned skills, memory search/add prompts and skill replay prompts |
+| Tasks & Calendar | To-dos, reminders, morning briefing and calendar overview |
+| Workflows | Study/work/cinema/night modes, routines, macro recorder and Hermes self-evolution |
+| Connectors | WhatsApp, Gmail, Calendar, Drive, YouTube, Web Search, Outlook, Slack, Telegram and Notion bridge health |
+| App Settings | AI provider presets, app mode, skill memory, workflows, local privacy, risk confirmations, macro recorder and auto-speak |
+| Permissions | Current Android permission status and instructions for completing grants on-device |
+| Task History | Recent agent task outcomes |
+| Research & Tools | Web search, news, weather, translation, sports, finance, vision and screen summarization |
+| Productivity | Notes, tasks, reminders, inbox summary, email triage, message drafting and multi-task planning |
+| Smart Home | Home Assistant status, devices and scenes when configured |
+| Security & Sensors | Sentry, network audit, diagnostics, sound radar and airspace radar |
+| Media & Creation | Local worker image generation, storyboard/video and media editing when configured |
+| Local Worker | Worker health and supported local processing tasks |
+
+You can also send ordinary natural-language messages. The Telegram bridge forwards them to the same JARVIS command router used by the Android app rather than maintaining a separate command brain.
+
+### Commands
 
 | Command | Purpose |
 |---|---|
-| `/start` or `/help` | Show connection help |
-| `/status` | Check task and accessibility status |
-| `/screenshot` | Request a screenshot when Android permissions allow it |
-| `/cancel` or `/stop` | Cancel the current task |
+| `/start`, `/help`, `/menu` | Open the JARVIS control center |
+| `/status`, `/dashboard` | Show live agent/device status |
+| `/screenshot` | Send a screenshot when Android permissions allow it |
+| `/pause` | Pause the active agent task |
+| `/resume` | Resume a paused task |
+| `/cancel`, `/stop` | Cancel the active task |
 
-Task completion messages and the final screenshot are sent back to the originating chat when available. Android actions remain subject to the app's permissions and confirmation rules.
+High-risk agent actions display an approval prompt in Telegram. Approval is bound to the pending action and expires after two minutes. A rejected or expired action is not executed. Telegram cannot silently enable microphone capture or grant Android permissions; those require direct interaction with the device.
+
+Task results and screenshots are returned to the originating private chat when available.
 
 ## 5. Optional additional chats
 
@@ -64,5 +92,5 @@ The **Optional numeric chat IDs** field can allow additional Telegram chats. Kee
 - Telegram polling runs inside the JARVIS Android app process. Android may suspend or terminate that process, so this integration is not a guaranteed always-on service.
 - Keep the app available and exempt it from aggressive battery restrictions only if you want to improve background reliability. Android can still stop background work.
 - The bot token is a credential. Anyone who obtains it may control the bot through Telegram's API.
-- This repository's Telegram service sends authorized messages to the app's task executor. It does **not** invoke a Termux Codex CLI process, an MCP server, or the separate Termux local worker. A Codex/Termux bridge must be implemented and secured as a separate integration; do not assume that configuring this bot enables it.
+- The Telegram bridge runs inside the Android app and calls the app's shared JARVIS command router. That router can use the configured local worker, but this is not a separate Termux-hosted Codex CLI or MCP server connection. If you need Codex CLI on another device to be controlled from Telegram, that remains a separate bridge integration.
 - Do not expose the Termux worker or Android control endpoints to the public internet. Use authenticated private networking and explicit approval for remote device actions.
