@@ -142,7 +142,7 @@ Future<void> _telegramShowMenu(String chatId, String section) async {
         [['Voice status', 'run:voice_status'], ['Stop voice listening', 'run:voice_stop']],
         [['Paul', 'voice:paul'], ['Friday', 'voice:friday'], ['Stark', 'voice:stark']],
         [['Kip', 'voice:kip'], ['Cortana', 'voice:cortana']],
-        [['Toggle voice feedback', 'toggle:voice_feedback']],
+        [['Toggle voice feedback', 'toggle:voice_feedback'], ['Toggle neural voice', 'toggle:neural_voice']],
         [['🏠 Main menu', 'menu:home']],
       ];
       break;
@@ -218,6 +218,9 @@ Future<void> _telegramShowMenu(String chatId, String section) async {
           'Mode: ${settings.appMode.name}\n'
           'Max agent steps: ${settings.maxSteps}\n'
           'Step delay: ${settings.stepDelayMs} ms\n'
+          'Max tokens: ${settings.maxTokens}\n'
+          'Temperature: ${settings.temperature}\n'
+          'System prompt: ${settings.useSystemPrompt ? 'Enabled' : 'Disabled'}\n'
           'Skill memory: ${settings.skillsEnabled ? 'Enabled' : 'Disabled'}\n'
           'Workflows: ${settings.jarvisWorkflowsEnabled ? 'Enabled' : 'Disabled'}\n'
           'Local-first privacy: ${settings.localFirstPrivacyMode ? 'Enabled' : 'Disabled'}\n'
@@ -232,6 +235,9 @@ Future<void> _telegramShowMenu(String chatId, String section) async {
         [['Toggle macro recorder', 'toggle:macro'], ['Toggle auto speak', 'toggle:auto_speak']],
         [['AI provider', 'menu:providers'], ['Voice settings', 'menu:voice']],
         [['Max steps 10', 'steps:10'], ['Max steps 20', 'steps:20'], ['Max steps 30', 'steps:30']],
+        [['Tokens 1024', 'tokens:1024'], ['Tokens 2048', 'tokens:2048'], ['Tokens 4096', 'tokens:4096']],
+        [['Temp 0.2', 'temp:0.2'], ['Temp 0.7', 'temp:0.7'], ['Temp 1.0', 'temp:1.0']],
+        [['Set model name…', 'prompt:set_model'], ['Toggle system prompt', 'toggle:system_prompt']],
         [['Delay 500 ms', 'delay:500'], ['Delay 1200 ms', 'delay:1200'], ['Delay 2000 ms', 'delay:2000']],
         [['Connector settings', 'menu:connectors']],
         [['🏠 Main menu', 'menu:home']],
@@ -443,6 +449,16 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
       }
       return;
     }
+    if (lower.startsWith('/model ')) {
+      final model = text.substring(7).trim();
+      if (model.isEmpty || model.length > 128 || model.contains('\\n')) {
+        await telegram.sendMessage(chatId, 'Usage: /model MODEL_NAME (maximum 128 characters).');
+      } else {
+        await settings.setModel(model);
+        await telegram.sendMessage(chatId, 'Active model name updated to: $model');
+      }
+      return;
+    }
     if (lower == '/pause') { executor.pause(); await telegram.sendMessage(chatId, '⏸ Agent paused.'); return; }
     if (lower == '/resume') { executor.resume(); await telegram.sendMessage(chatId, '▶ Agent resumed.'); return; }
     if (lower == '/cancel' || lower == '/stop') {
@@ -475,6 +491,22 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
       }
       await settings.setProvider(provider);
       await telegram.sendMessage(chatId, 'AI provider changed to $provider. The model preset was updated.');
+      await _telegramShowMenu(chatId, 'settings');
+      return;
+    }
+    if (data.startsWith('tokens:')) {
+      final value = int.tryParse(data.substring(7));
+      if (value == null || value < 128 || value > 16384) return;
+      await settings.setMaxTokens(value);
+      await telegram.sendMessage(chatId, 'Maximum AI tokens set to $value.');
+      await _telegramShowMenu(chatId, 'settings');
+      return;
+    }
+    if (data.startsWith('temp:')) {
+      final value = double.tryParse(data.substring(5));
+      if (value == null || value < 0 || value > 2) return;
+      await settings.setTemperature(value);
+      await telegram.sendMessage(chatId, 'AI temperature set to $value.');
       await _telegramShowMenu(chatId, 'settings');
       return;
     }
@@ -535,6 +567,8 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
         case 'proactive_meetings': await settings.setProactiveMeetingReminders(!settings.proactiveMeetingReminders); break;
         case 'proactive_battery': await settings.setProactiveBatteryAlert(!settings.proactiveBatteryAlert); break;
         case 'voice_feedback': await settings.setVoiceFeedback(!settings.voiceFeedback); break;
+        case 'system_prompt': await settings.setUseSystemPrompt(!settings.useSystemPrompt); break;
+        case 'neural_voice': await settings.setUseNeuralVoice(!settings.useNeuralVoice); await VoiceService.instance.reconfigureVoice(); break;
       }
       await telegram.sendMessage(chatId, 'Setting updated: $key.');
       await _telegramShowMenu(chatId, key.startsWith('proactive_') ? 'proactive' : (key == 'voice_feedback' ? 'voice' : 'settings'));
@@ -595,6 +629,7 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
         'add_reminder': 'Send: Set a reminder REMINDER DETAILS',
         'connectors': 'Manage connector URLs and credentials inside JARVIS → Settings → Connectors. Secrets are not requested in Telegram.',
         'custom_provider': 'Configure a custom OpenAI-compatible provider URL, model and API key inside JARVIS → Settings → AI Intelligence Engine. Telegram never asks you to send secrets.',
+        'set_model': 'Send /model MODEL_NAME to update the active model name. For a custom provider URL or API key, use the Android app settings.',
         'web_search': 'Send: Search the web for TOPIC',
         'news': 'Send: Get latest news about TOPIC',
         'weather': 'Send: Weather in CITY',
