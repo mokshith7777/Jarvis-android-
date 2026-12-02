@@ -82,7 +82,8 @@ Future<void> _telegramShowMenu(String chatId, String section) async {
         [['📜 Task History', 'menu:history'], ['🔎 Research & Tools', 'menu:tools']],
         [['📨 Productivity', 'menu:productivity'], ['🏠 Smart Home', 'menu:smarthome']],
         [['🛡 Security & Sensors', 'menu:security'], ['🎬 Media & Creation', 'menu:media']],
-        [['🧩 Local Worker', 'menu:worker'], ['❔ Help', 'menu:help']],
+        [['🧩 Local Worker', 'menu:worker'], ['🧭 More Agent Modules', 'menu:more']],
+        [['🔔 Proactive Assistant', 'menu:proactive'], ['❔ Help', 'menu:help']],
       ];
       break;
     case 'dashboard':
@@ -337,6 +338,37 @@ Future<void> _telegramShowMenu(String chatId, String section) async {
         [['Refresh status', 'menu:worker'], ['🏠 Main menu', 'menu:home']],
       ];
       break;
+    case 'more':
+      title = '🧭 ADDITIONAL JARVIS MODULES\\n'
+          'Additional app services and tools exposed through the shared JARVIS command router. Device-only interfaces still open on the Android device.';
+      rows = [
+        [['Air gestures', 'run:air_gestures'], ['Charging telemetry', 'run:charging']],
+        [['Commute & traffic', 'run:commute'], ['Airspace radar', 'run:airspace']],
+        [['Floating copilot', 'run:copilot'], ['Code Black console', 'run:code_black']],
+        [['Polyglot translator', 'run:polyglot'], ['Form filling', 'run:form_fill']],
+        [['Identify music', 'run:identify_music'], ['Scan ambient sound', 'run:ambient_scan']],
+        [['Phone storage', 'run:storage'], ['Multi-task planner', 'prompt:brain_dump']],
+        [['JARVIS Eye status', 'run:vision_status'], ['Recovery diagnostics', 'run:recovery']],
+        [['🏠 Main menu', 'menu:home']],
+      ];
+      break;
+    case 'proactive':
+      title = '🔔 PROACTIVE ASSISTANT SETTINGS\\n'
+          'Auto-speak: ${settings.jarvisAutoSpeakEnabled ? 'Enabled' : 'Disabled'}\\n'
+          'Morning briefing: ${settings.proactiveMorningBriefingPrompt ? 'Enabled' : 'Disabled'}\\n'
+          'Night prompt: ${settings.proactiveNightModePrompt ? 'Enabled' : 'Disabled'}\\n'
+          'Study prompt: ${settings.proactiveStudyPrompt ? 'Enabled' : 'Disabled'}\\n'
+          'Task review: ${settings.proactiveTaskReminderPrompt ? 'Enabled' : 'Disabled'}\\n'
+          'Meeting reminders: ${settings.proactiveMeetingReminders ? 'Enabled' : 'Disabled'}\\n'
+          'Low-battery alert: ${settings.proactiveBatteryAlert ? 'Enabled' : 'Disabled'}\\n'
+          'Microphone capture and voice listening are never started by these Telegram controls.';
+      rows = [
+        [['Toggle morning', 'toggle:proactive_morning'], ['Toggle night', 'toggle:proactive_night']],
+        [['Toggle study', 'toggle:proactive_study'], ['Toggle task review', 'toggle:proactive_tasks']],
+        [['Toggle meeting reminders', 'toggle:proactive_meetings'], ['Toggle battery alert', 'toggle:proactive_battery']],
+        [['🏠 Main menu', 'menu:home']],
+      ];
+      break;
     case 'help':
       title = '❔ JARVIS TELEGRAM HELP\n'
           '/menu — feature control center\n/status — live status\n/screenshot — current screen\n/pause, /resume, /cancel — agent controls\n'
@@ -487,6 +519,12 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
         case 'risk': await settings.setConfirmRiskyActions(true); break;
         case 'macro': await settings.setMacroRecorderEnabled(!settings.macroRecorderEnabled); break;
         case 'auto_speak': await settings.setJarvisAutoSpeakEnabled(!settings.jarvisAutoSpeakEnabled); break;
+        case 'proactive_morning': await settings.setProactiveMorningBriefingPrompt(!settings.proactiveMorningBriefingPrompt); break;
+        case 'proactive_night': await settings.setProactiveNightModePrompt(!settings.proactiveNightModePrompt); break;
+        case 'proactive_study': await settings.setProactiveStudyPrompt(!settings.proactiveStudyPrompt); break;
+        case 'proactive_tasks': await settings.setProactiveTaskReminderPrompt(!settings.proactiveTaskReminderPrompt); break;
+        case 'proactive_meetings': await settings.setProactiveMeetingReminders(!settings.proactiveMeetingReminders); break;
+        case 'proactive_battery': await settings.setProactiveBatteryAlert(!settings.proactiveBatteryAlert); break;
         case 'voice_feedback': await settings.setVoiceFeedback(!settings.voiceFeedback); break;
       }
       await telegram.sendMessage(chatId, 'Setting updated: $key.');
@@ -582,6 +620,19 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
         'smart_home_status': 'show smart home device status',
         'smart_home_on': 'turn on the default smart home light',
         'smart_home_off': 'turn off the default smart home light',
+        'air_gestures': 'enable air gestures',
+        'charging': 'show Arc Reactor charging telemetry',
+        'commute': 'check commute traffic conditions',
+        'airspace': 'scan airspace radar',
+        'copilot': 'open floating copilot',
+        'code_black': 'open Code Black security console',
+        'polyglot': 'start Polyglot Diplomat translation mode',
+        'form_fill': 'fill this form using my saved profile',
+        'identify_music': 'identify the music playing nearby',
+        'ambient_scan': 'scan ambient sound environment',
+        'storage': 'show phone storage status',
+        'vision_status': 'show JARVIS Eye camera perception status',
+        'recovery': 'run JARVIS recovery diagnostics',
       };
       if (action == 'screenshot') {
         final shot = await ScreenAutomationService.instance.takeScreenshotBase64();
