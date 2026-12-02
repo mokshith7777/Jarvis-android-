@@ -418,10 +418,16 @@ class TelegramService extends ChangeNotifier {
     Map<String, dynamic>? replyMarkup,
   }) async {
     try {
+      final safeText = RemoteCommandPolicy.sanitizeOutboundText(
+        text,
+        secrets: [_token, SettingsService.instance.apiKey],
+      );
       await _callApi('editMessageText', body: {
         'chat_id': chatId,
         'message_id': messageId,
-        'text': text.length > 4000 ? '${text.substring(0, 4000)}…' : text,
+        'text': safeText.length > 4000
+            ? '${safeText.substring(0, 4000)}…'
+            : safeText,
         if (replyMarkup != null) 'reply_markup': replyMarkup,
       });
       return true;
