@@ -29,7 +29,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   bool _obscureKey = true;
   bool _obscureToken = true;
-  String? _telegramPairingCode;
 
   String _lastSyncedProvider = '';
 
@@ -135,15 +134,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           .where((s) => s.isNotEmpty)
           .toList(),
     );
-    var message = 'Telegram settings saved.';
     if (_settings.telegramEnabled) {
-      try {
-        await _telegram.restart();
-        message = 'Telegram settings saved and connection restarted.';
-      } catch (error) {
-        await _settings.setTelegramEnabled(false);
-        message = 'Settings saved, but Telegram could not reconnect: $error';
-      }
+      await _telegram.restart();
     }
     if (!mounted) return;
     setState(() {});
@@ -151,65 +143,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(message),
-          duration: const Duration(seconds: 3),
+          content: const Row(
+            children: [
+              Icon(Icons.check_circle_outline, color: Colors.greenAccent, size: 20),
+              SizedBox(width: 10),
+              Text('Telegram configuration saved & reloaded'),
+            ],
+          ),
+          duration: const Duration(seconds: 2),
           behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         ),
       );
-  }
-
-  Future<void> _testTelegramConnection() async {
-    try {
-      final identity = await _telegram.testConnection();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Telegram bot verified: $identity')),
-      );
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Telegram connection failed: $error')),
-      );
-    }
-  }
-
-  void _generateTelegramPairingCode() {
-    try {
-      final code = _telegram.createPairingCode();
-      setState(() => _telegramPairingCode = code);
-    } catch (error) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.toString())),
-      );
-    }
-  }
-
-  Future<void> _setTelegramEnabled(bool enabled) async {
-    if (!enabled) {
-      await _settings.setTelegramEnabled(false);
-      await _telegram.stop();
-      return;
-    }
-    if (_telegramDirty) {
-      await _settings.setTelegramToken(_tokenController.text.trim());
-      await _settings.setTelegramAllowedChats(
-        _chatsController.text
-            .split(RegExp(r'[,\s]+'))
-            .where((s) => s.isNotEmpty)
-            .toList(),
-      );
-    }
-    await _settings.setTelegramEnabled(true);
-    try {
-      await _telegram.start();
-    } catch (error) {
-      await _settings.setTelegramEnabled(false);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Telegram could not start: $error')),
-        );
-      }
-    }
   }
 
   Future<void> _saveAiSettings() async {
@@ -811,7 +756,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             subtitle: running ? 'Bot actively polling for commands' : 'Bot service stopped',
             icon: Icons.send_rounded,
             value: _settings.telegramEnabled,
-            onChanged: _setTelegramEnabled,
+            onChanged: (v) async {
+              await _settings.setTelegramEnabled(v);
+              if (v) {
+                await _telegram.start();
+              } else {
+                _telegram.stop();
+              }
+            },
           ),
           const SizedBox(height: 12),
           GlassTextField(
@@ -831,7 +783,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           GlassTextField(
             controller: _chatsController,
             labelText: 'Allowed Chat IDs',
-            hintText: 'Optional comma-separated numeric chat IDs',
+            hintText: 'Comma-separated (leave empty for auto-pairing)',
             prefixIcon: const Icon(Icons.group_outlined, size: 20),
           ),
           const SizedBox(height: 14),
@@ -856,101 +808,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 _telegramDirty ? 'Save Telegram settings' : 'Telegram saved',
                 style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
               ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _tokenController.text.trim().isEmpty || _telegramDirty
-                      ? null
-                      : _testTelegramConnection,
-                  icon: const Icon(Icons.wifi_tethering_rounded, size: 17),
-                  label: const Text('Test connection'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: owner.isEmpty && _telegram.isRunning
-                      ? _generateTelegramPairingCode
-                      : null,
-                  icon: const Icon(Icons.link_rounded, size: 17),
-                  label: const Text('Generate pairing code'),
-                ),
-              ),
-            ],
-          ),
-          if (_telegramPairingCode != null && _telegram.hasPendingPairCode) ...[
-            const SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: Colors.cyanAccent.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.cyanAccent.withValues(alpha: 0.3)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'ONE-TIME PAIRING CODE · EXPIRES IN 5 MINUTES',
-                    style: TextStyle(
-                      fontSize: 10,
-                      letterSpacing: 0.8,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.cyanAccent,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  SelectableText(
-                    _telegramPairingCode!,
-                    style: const TextStyle(
-                      fontSize: 28,
-                      letterSpacing: 7,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Open your bot in a private Telegram chat and send: /pair followed by this code. The code is single-use and is not saved.',
-                    style: TextStyle(fontSize: 11.5),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          const SizedBox(height: 12),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Connection: ${_telegram.connectionState}',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                ),
-                if (_telegram.botUsername.isNotEmpty)
-                  Text('Bot: @${_telegram.botUsername}', style: const TextStyle(fontSize: 11.5)),
-                if (_telegram.lastError.isNotEmpty)
-                  Text(
-                    _telegram.lastError,
-                    style: const TextStyle(fontSize: 11.5, color: Colors.redAccent),
-                  ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Telegram is an optional remote channel. The JARVIS app chat remains the primary interface. Polling works while the Android app process is running.',
-                  style: TextStyle(fontSize: 10.5),
-                ),
-              ],
             ),
           ),
           const SizedBox(height: 14),
@@ -999,8 +856,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     label: const Text('Unpair', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
                     onPressed: () async {
                       await _settings.setTelegramOwnerChatId('');
-                      _telegram.cancelPairingCode();
-                      _telegramPairingCode = null;
                       if (!mounted) return;
                       setState(() {});
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -1041,7 +896,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                         ),
                         Text(
-                          'Generate a one-time code here, then send /pair CODE to your bot in a private Telegram chat. Extra chat IDs can be added above.',
+                          'Send /start or /pair to your bot in Telegram to auto-pair, or enter Chat IDs above.',
                           style: TextStyle(
                             fontSize: 11,
                             color: Theme.of(context).colorScheme.onSurfaceVariant,
