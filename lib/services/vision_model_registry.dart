@@ -49,42 +49,52 @@ class VisionModelRegistry {
         _cachedAt != null &&
         now.difference(_cachedAt!) < _cacheDuration;
     if (!isFresh) {
-      final endpoint = _modelsUri(normalizedBase);
-      final response = await _client.get(
-        endpoint,
-        headers: {
-          'Accept': 'application/json',
-          if (apiKey.isNotEmpty) 'Authorization': 'Bearer $apiKey',
-        },
-      ).timeout(const Duration(seconds: 15));
-
-      if (response.statusCode != 200) {
-        throw Exception(
-          'OmniRoute model discovery failed (HTTP ${response.statusCode}). '
-          'Check the gateway URL, API key and /v1/models access.',
-        );
-      }
-
-      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-      if (decoded is! Map || decoded['data'] is! List) {
-        throw const FormatException(
-          'OmniRoute /v1/models returned an unexpected catalog format.',
-        );
-      }
-
       final candidates = <VisionModelCandidate>[];
       final seen = <String>{};
-      for (final item in decoded['data'] as List) {
-        if (item is! Map) continue;
-        final id = (item['id'] ?? '').toString().trim();
-        final type = (item['type'] ?? '').toString().trim().toLowerCase();
-        final capabilities = item['capabilities'];
-        // OmniRoute treats rows without a type as chat models. Any explicit
-        // non-chat type is excluded because image-generation/embedding models
-        // cannot be sent to /chat/completions.
-        if (id.isEmpty || (type.isNotEmpty && type != 'chat')) continue;
-        if (capabilities is! Map || capabilities['vision'] != true) continue;
-        if (seen.add(id)) candidates.add(VisionModelCandidate(id));
+      String? after;
+      for (var page = 0; page < 10; page++) {
+        final response = await _client.get(
+          _modelsUri(normalizedBase, after: after),
+          headers: {
+            'Accept': 'application/json',
+            if (apiKey.isNotEmpty) 'Authorization': 'Bearer $apiKey',
+          },
+        ).timeout(const Duration(seconds: 15));
+
+        if (response.statusCode != 200) {
+          throw Exception(
+            'OmniRoute model discovery failed (HTTP ${response.statusCode}). '
+            'Check the gateway URL, API key and /v1/models access.',
+          );
+        }
+
+        final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+        if (decoded is! Map || decoded['data'] is! List) {
+          throw const FormatException(
+            'OmniRoute /v1/models returned an unexpected catalog format.',
+          );
+        }
+
+        final rows = decoded['data'] as List;
+        for (final item in rows) {
+          if (item is! Map) continue;
+          final id = (item['id'] ?? '').toString().trim();
+          final type = (item['type'] ?? '').toString().trim().toLowerCase();
+          final capabilities = item['capabilities'];
+          // OmniRoute treats rows without a type as chat models. Any explicit
+          // non-chat type is excluded because image-generation/embedding models
+          // cannot be sent to /chat/completions.
+          if (id.isEmpty || (type.isNotEmpty && type != 'chat')) continue;
+          if (capabilities is! Map || capabilities['vision'] != true) continue;
+          if (seen.add(id)) candidates.add(VisionModelCandidate(id));
+        }
+
+        if (decoded['has_more'] != true || rows.isEmpty) break;
+        final lastRow = rows.last;
+        final nextAfter = decoded['last_id']?.toString() ??
+            (lastRow is Map ? lastRow['id']?.toString() : null);
+        if (nextAfter == null || nextAfter.isEmpty || nextAfter == after) break;
+        after = nextAfter;
       }
 
       _cachedBaseUrl = normalizedBase;
@@ -111,7 +121,7 @@ class VisionModelRegistry {
     return List.unmodifiable(ordered);
   }
 
-  static Uri _modelsUri(String baseUrl) {
+  static Uri _modelsUri(String baseUrl, {String? after}) {
     final base = Uri.parse(baseUrl);
     if (!base.hasScheme || base.host.isEmpty) {
       throw const FormatException('OmniRoute base URL must be an absolute HTTP(S) URL.');
@@ -122,10 +132,11 @@ class VisionModelRegistry {
     final path = base.path.replaceFirst(RegExp(r'/+$'), '');
     return base.replace(
       path: '${path.isEmpty ? '' : path}/models',
-      queryParameters: const {
+      queryParameters: {
         'capability': 'vision',
         'kind': 'chat',
         'limit': '100',
+        if (after != null && after.isNotEmpty) 'after': after,
       },
       fragment: '',
     );
