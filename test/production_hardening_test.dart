@@ -5,6 +5,7 @@ import 'package:jarvis_android/services/ai_service.dart';
 import 'package:jarvis_android/services/local_worker_service.dart';
 import 'package:jarvis_android/services/image_payload_validator.dart';
 import 'dart:convert';
+import 'package:jarvis_android/services/vision_model_registry.dart';
 
 void main() {
   group('Local backend address validation', () {
@@ -148,6 +149,74 @@ void main() {
       expect(
         () => ImagePayloadValidator.toDataUrl(
           base64.encode(List<int>.filled(16, 0)),
+        ),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('OmniRoute verified vision model discovery', () {
+    test('accepts only chat models with explicit capabilities.vision true', () async {
+      final registry = VisionModelRegistry.forTesting(
+        client: MockClient((request) async {
+          expect(request.method, 'GET');
+          expect(request.url.path, '/v1/models');
+          expect(request.url.queryParameters['capability'], 'vision');
+          expect(request.url.queryParameters['kind'], 'chat');
+          return http.Response(jsonEncode({
+            'object': 'list',
+            'data': [
+              {'id': 'provider/text-only', 'type': 'chat', 'capabilities': {'vision': false}},
+              {'id': 'provider/unknown', 'type': 'chat'},
+              {'id': 'provider/vision-chat', 'type': 'chat', 'capabilities': {'vision': true}},
+              {'id': 'provider/image-generation', 'type': 'image', 'capabilities': {'vision': true}},
+              {'id': 'provider/vision-chat', 'type': 'chat', 'capabilities': {'vision': true}},
+              {'id': 'provider/legacy-chat', 'capabilities': {'vision': true}},
+            ],
+          }), 200);
+        }),
+      );
+
+      final models = await registry.discover(
+        baseUrl: 'http://127.0.0.1:20128/v1',
+        apiKey: 'test-key',
+        preferredModel: 'provider/legacy-chat',
+      );
+
+      expect(
+        models.map((model) => model.id).toList(),
+        ['provider/legacy-chat', 'provider/vision-chat'],
+      );
+    });
+
+    test('does not infer vision from model names or missing capability metadata', () async {
+      final registry = VisionModelRegistry.forTesting(
+        client: MockClient((_) async => http.Response(jsonEncode({
+          'data': [
+            {'id': 'provider/vision-pro-max', 'type': 'chat'},
+            {'id': 'provider/unknown', 'type': 'chat', 'capabilities': {}},
+          ],
+        }), 200)),
+      );
+
+      await expectLater(
+        registry.discover(
+          baseUrl: 'http://127.0.0.1:20128/v1',
+          apiKey: '',
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('rejects malformed catalog responses', () async {
+      final registry = VisionModelRegistry.forTesting(
+        client: MockClient((_) async => http.Response('[]', 200)),
+      );
+
+      await expectLater(
+        registry.discover(
+          baseUrl: 'http://127.0.0.1:20128/v1',
+          apiKey: '',
         ),
         throwsFormatException,
       );
