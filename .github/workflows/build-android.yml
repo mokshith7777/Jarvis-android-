@@ -165,12 +165,7 @@ jobs:
             find build/app/outputs -type f -name '*.apk' -print >&2 || true
             exit 1
           fi
-          EXPECTED_VERSION_CODE="$PUBSPEC_CODE"
-          if [[ "$BUILD_MODE" == "debug" ]]; then
-            # Flutter's debug variant adds 2000 to the pubspec build number.
-            EXPECTED_VERSION_CODE="$((PUBSPEC_CODE + 2000))"
-          fi
-          echo "Found ${#APKS[@]} $BUILD_MODE APK(s); expected package com.mokshith.jarvis.ai version $PUBSPEC_VERSION+$EXPECTED_VERSION_CODE."
+          echo "Found ${#APKS[@]} $BUILD_MODE APK(s); validating ABI-specific version codes for package com.mokshith.jarvis.ai version $PUBSPEC_VERSION."
           : > dist/SHA256SUMS.txt
           for APK in "${APKS[@]}"; do
             if [[ ! -s "$APK" ]]; then
@@ -193,8 +188,20 @@ jobs:
               echo "Wrong versionName in $APK: '$VERSION_NAME'; expected '$PUBSPEC_VERSION'." >&2
               exit 1
             fi
+            ABI_SUFFIX="$(basename "$APK")"
+            case "$ABI_SUFFIX" in
+              *arm64-v8a*) ABI_OFFSET=2000 ;;
+              *armeabi-v7a*) ABI_OFFSET=1000 ;;
+              *x86_64*) ABI_OFFSET=3000 ;;
+              *x86*) ABI_OFFSET=4000 ;;
+              *) echo "Unrecognized ABI APK filename: $ABI_SUFFIX" >&2; exit 1 ;;
+            esac
+            EXPECTED_VERSION_CODE="$PUBSPEC_CODE"
+            if [[ "$BUILD_MODE" == "debug" ]]; then
+              EXPECTED_VERSION_CODE="$((PUBSPEC_CODE + ABI_OFFSET))"
+            fi
             if [[ "$VERSION_CODE" != "$EXPECTED_VERSION_CODE" ]]; then
-              echo "Wrong versionCode in $APK: '$VERSION_CODE'; expected '$EXPECTED_VERSION_CODE'." >&2
+              echo "Wrong versionCode in $APK: '$VERSION_CODE'; expected '$EXPECTED_VERSION_CODE' for ABI offset $ABI_OFFSET." >&2
               exit 1
             fi
             if ! SIGNATURE_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"; then
