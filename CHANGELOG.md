@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.3.3+333 — Telegram-only chat bridge (development)
+
+- Replaced the Telegram inline command-centre menus with a minimal private chat bridge and status/task/battery/token commands.
+- Kept AI provider, model, base URL and API-key configuration inside the Android app.
+- Added Telegram photo/video intake and local-worker media processing paths.
+- Added local worker upload, video-frame preview and generated-output download endpoints.
+- Preserved owner/private-chat authorization, credential redaction, device-local microphone/camera/permission boundaries and explicit approvals.
+- Removed the Connectors navigation entry from the Android home drawer; Telegram is the only exposed remote bridge.
+- Development only; requires CI and Android/device verification before any release.
+
 ## 3.3.2+332 — Telegram bridge privacy and release hardening (2026-12-03)
 
 - Blocked remote microphone aliases and camera/optical command aliases at the policy layer, with additional remote-mode guards around microphone startup and camera capture paths.
