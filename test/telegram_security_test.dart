@@ -29,22 +29,20 @@ void main() {
           chatType: 'private',
           senderId: '12345',
           ownerChatId: '12345',
-          allowedChatIds: const [],
         ),
         isTrue,
       );
     });
 
-    test('allows an explicitly listed private chat with matching sender', () {
+    test('rejects a second private chat because only the paired owner is allowed', () {
       expect(
         RemoteCommandPolicy.isAuthorizedPrivateSender(
           chatId: '23456',
           chatType: 'private',
           senderId: '23456',
           ownerChatId: '12345',
-          allowedChatIds: const ['23456'],
         ),
-        isTrue,
+        isFalse,
       );
     });
 
@@ -59,7 +57,6 @@ void main() {
             chatType: chatType,
             senderId: senderId,
             ownerChatId: '12345',
-            allowedChatIds: const [],
           );
 
       expect(
