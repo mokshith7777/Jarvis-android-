@@ -16,6 +16,7 @@ import 'services/jarvis_service.dart';
 import 'services/native_bridge_service.dart';
 import 'services/sentry_service.dart';
 import 'services/settings_service.dart';
+import 'services/remote_command_policy.dart';
 import 'services/task_executor.dart';
 import 'services/telegram_service.dart';
 
@@ -149,6 +150,7 @@ Future<void> _telegramHandleMedia(String chatId, TelegramMedia media) async {
             ? 'Describe this image, read visible text, and answer with useful details.'
             : media.caption.trim(),
         base64Image: base64Encode(media.bytes),
+        mimeType: media.mimeType,
       );
       await telegram.sendMessage(chatId, answer);
       return;
@@ -183,13 +185,25 @@ Future<void> _telegramHandleMedia(String chatId, TelegramMedia media) async {
       base64Image: preview,
     );
     await telegram.sendMessage(chatId, answer);
-  } catch (_) {
-    await telegram.sendMessage(
-      chatId,
-      media.kind == 'video'
-          ? 'Video processing unavailable. Check the local worker and FFmpeg.'
-          : 'Image analysis failed. Check that the configured AI model supports image input.',
-    );
+  } catch (error) {
+    if (media.kind == 'video') {
+      await telegram.sendMessage(
+        chatId,
+        'Video processing unavailable. Check the local worker and FFmpeg.',
+      );
+    } else {
+      final safeError = RemoteCommandPolicy.sanitizeOutboundText(
+        error.toString(),
+        secrets: [
+          SettingsService.instance.apiKey,
+          SettingsService.instance.telegramToken,
+        ],
+      ).replaceAll(RegExp(r'\s+'), ' ').trim();
+      final detail = safeError.length > 280
+          ? '${safeError.substring(0, 280)}…'
+          : safeError;
+      await telegram.sendMessage(chatId, 'Image analysis unavailable: $detail');
+    }
   }
 }
 

@@ -9,6 +9,8 @@ import 'local_index_service.dart';
 import 'hermes_evolution_service.dart';
 import 'personality_service.dart';
 import 'settings_service.dart';
+import 'image_payload_validator.dart';
+import 'vision_model_registry.dart';
 
 /// Error thrown for any AI-gateway failure (network, auth, bad payload).
 class AiException implements Exception {
@@ -1257,6 +1259,7 @@ HUMAN SPOKEN DELIVERY GUIDELINES:
   Future<String> completeMultimodal({
     required String prompt,
     required String base64Image,
+    String? mimeType,
     List<Map<String, dynamic>> history = const [],
   }) async {
     final settings = SettingsService.instance;
@@ -1269,15 +1272,15 @@ Analyze the provided visual image with exceptional detail and precision.
 4. Never output markdown asterisks or bullet points. Provide clean spoken English ready for voice synthesis.
 ''';
 
+    final imageDataUrl = ImagePayloadValidator.toDataUrl(
+      base64Image,
+      declaredMimeType: mimeType,
+    );
     final userContent = <Map<String, dynamic>>[
       {'type': 'text', 'text': prompt},
       {
         'type': 'image_url',
-        'image_url': {
-          'url': base64Image.startsWith('data:image')
-              ? base64Image
-              : 'data:image/jpeg;base64,$base64Image',
-        },
+        'image_url': {'url': imageDataUrl},
       },
     ];
 
@@ -1288,12 +1291,21 @@ Analyze the provided visual image with exceptional detail and precision.
     ];
 
     try {
-      final reply = await _postChatCompletion(messages, settings);
-      return reply.trim();
-    } catch (_) {
-      throw const AiException(
-        'Image analysis failed. Verify that the configured model supports image input and check the AI connection.',
+      final visionModels = await VisionModelRegistry.instance.discover(
+        baseUrl: settings.baseUrl,
+        apiKey: settings.apiKey,
+        preferredModel: settings.model,
       );
+      final reply = await _postChatCompletion(
+        messages,
+        settings,
+        modelOverride: visionModels.first.id,
+      );
+      return reply.trim();
+    } on AiException {
+      rethrow;
+    } catch (error) {
+      throw AiException('Image payload or analysis failed: $error');
     }
   }
 
@@ -1337,8 +1349,9 @@ The user is viewing an article or screen on their device and requested an execut
   /// Shared request/response plumbing for [complete], [chat], and [completeMultimodal].
   Future<String> _postChatCompletion(
     List<Map<String, dynamic>> messages,
-    SettingsService settings,
-  ) async {
+    SettingsService settings, {
+    String? modelOverride,
+  }) async {
     if (settings.apiKey.isEmpty && !_isLocalBackend) {
       throw const AiException(
         'No API key configured. Open Settings and add one first.',
@@ -1347,8 +1360,9 @@ The user is viewing an article or screen on their device and requested an execut
     if (settings.baseUrl.isEmpty) {
       throw const AiException('No base URL configured.');
     }
-    if (settings.model.isEmpty) {
-      throw const AiException('No model name configured.');
+    final requestModel = (modelOverride ?? settings.model).trim();
+    if (requestModel.isEmpty) {
+      throw const AiException('No verified vision model is available.');
     }
 
     final base = settings.baseUrl.replaceAll(RegExp(r'/+$'), '');
@@ -1372,7 +1386,7 @@ The user is viewing an article or screen on their device and requested an execut
     };
 
     final body = jsonEncode({
-      'model': settings.model,
+      'model': requestModel,
       'messages': messages,
       'max_tokens': settings.maxTokens,
       'temperature': settings.temperature,

@@ -3,6 +3,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:jarvis_android/services/ai_service.dart';
 import 'package:jarvis_android/services/local_worker_service.dart';
+import 'package:jarvis_android/services/image_payload_validator.dart';
+import 'dart:convert';
+import 'package:jarvis_android/services/vision_model_registry.dart';
 
 void main() {
   group('Local backend address validation', () {
@@ -101,4 +104,123 @@ void main() {
       );
     });
   });
+  group('Multimodal image payload validation', () {
+    test('detects JPEG, PNG and WEBP from their byte signatures', () {
+      final jpeg = <int>[0xFF, 0xD8, 0xFF, ...List<int>.filled(12, 0)];
+      final png = <int>[
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        ...List<int>.filled(8, 0),
+      ];
+      final webp = <int>[
+        0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50,
+      ];
+
+      expect(
+        ImagePayloadValidator.toDataUrl(base64.encode(jpeg)),
+        startsWith('data:image/jpeg;base64,'),
+      );
+      expect(
+        ImagePayloadValidator.toDataUrl(base64.encode(png)),
+        startsWith('data:image/png;base64,'),
+      );
+      expect(
+        ImagePayloadValidator.toDataUrl(base64.encode(webp)),
+        startsWith('data:image/webp;base64,'),
+      );
+    });
+
+    test('uses detected MIME when a data URL declares the wrong image type', () {
+      final png = <int>[
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        ...List<int>.filled(8, 0),
+      ];
+      final input = 'data:image/jpeg;base64,${base64.encode(png)}';
+      expect(
+        ImagePayloadValidator.toDataUrl(input),
+        startsWith('data:image/png;base64,'),
+      );
+    });
+
+    test('rejects malformed and unsupported image payloads', () {
+      expect(
+        () => ImagePayloadValidator.toDataUrl('not-base64'),
+        throwsFormatException,
+      );
+      expect(
+        () => ImagePayloadValidator.toDataUrl(
+          base64.encode(List<int>.filled(16, 0)),
+        ),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('OmniRoute verified vision model discovery', () {
+    test('accepts only chat models with explicit capabilities.vision true', () async {
+      final registry = VisionModelRegistry.forTesting(
+        client: MockClient((request) async {
+          expect(request.method, 'GET');
+          expect(request.url.path, '/v1/models');
+          expect(request.url.queryParameters['capability'], 'vision');
+          expect(request.url.queryParameters['kind'], 'chat');
+          return http.Response(jsonEncode({
+            'object': 'list',
+            'data': [
+              {'id': 'provider/text-only', 'type': 'chat', 'capabilities': {'vision': false}},
+              {'id': 'provider/unknown', 'type': 'chat'},
+              {'id': 'provider/vision-chat', 'type': 'chat', 'capabilities': {'vision': true}},
+              {'id': 'provider/image-generation', 'type': 'image', 'capabilities': {'vision': true}},
+              {'id': 'provider/vision-chat', 'type': 'chat', 'capabilities': {'vision': true}},
+              {'id': 'provider/legacy-chat', 'capabilities': {'vision': true}},
+            ],
+          }), 200);
+        }),
+      );
+
+      final models = await registry.discover(
+        baseUrl: 'http://127.0.0.1:20128/v1',
+        apiKey: 'test-key',
+        preferredModel: 'provider/legacy-chat',
+      );
+
+      expect(
+        models.map((model) => model.id).toList(),
+        ['provider/legacy-chat', 'provider/vision-chat'],
+      );
+    });
+
+    test('does not infer vision from model names or missing capability metadata', () async {
+      final registry = VisionModelRegistry.forTesting(
+        client: MockClient((_) async => http.Response(jsonEncode({
+          'data': [
+            {'id': 'provider/vision-pro-max', 'type': 'chat'},
+            {'id': 'provider/unknown', 'type': 'chat', 'capabilities': {}},
+          ],
+        }), 200)),
+      );
+
+      await expectLater(
+        registry.discover(
+          baseUrl: 'http://127.0.0.1:20128/v1',
+          apiKey: '',
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('rejects malformed catalog responses', () async {
+      final registry = VisionModelRegistry.forTesting(
+        client: MockClient((_) async => http.Response('[]', 200)),
+      );
+
+      await expectLater(
+        registry.discover(
+          baseUrl: 'http://127.0.0.1:20128/v1',
+          apiKey: '',
+        ),
+        throwsFormatException,
+      );
+    });
+  });
+
 }
