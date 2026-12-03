@@ -1366,7 +1366,7 @@ The user is viewing an article or screen on their device and requested an execut
       throw const AiException('No verified vision model is available.');
     }
 
-    final base = settings.baseUrl.replaceAll(RegExp(r'/+
+    final base = settings.baseUrl.replaceAll(RegExp(r'/+$'), '');
     final uri = Uri.parse('$base/chat/completions');
 
     final headers = <String, String>{
