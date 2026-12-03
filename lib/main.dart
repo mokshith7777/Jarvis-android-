@@ -80,7 +80,8 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
       final path = result['output_path']?.toString() ?? '';
       if (path.isEmpty) throw StateError('No output file returned.');
       final bytes = await LocalWorkerService.instance.downloadOutput(path);
-      await telegram.sendPhoto(chatId, bytes, caption: 'JARVIS generated image');
+      final sent = await telegram.sendPhoto(chatId, bytes, caption: 'JARVIS generated image');
+      if (!sent) await telegram.sendMessage(chatId, 'The image was generated, but Telegram could not deliver the file.');
     } catch (_) {
       await telegram.sendMessage(chatId, 'Image generation unavailable. Check the local worker and image model configuration in the Android app.');
     }
@@ -100,7 +101,12 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
       final path = result['output_path']?.toString() ?? '';
       if (path.isEmpty) throw StateError('No output file returned.');
       final bytes = await LocalWorkerService.instance.downloadOutput(path);
-      await telegram.sendVideo(chatId, bytes, caption: 'JARVIS generated video');
+      if (bytes.length > 50 * 1024 * 1024) {
+        await telegram.sendMessage(chatId, 'The generated video exceeds Telegram delivery limits. The file remains in the local worker output folder.');
+      } else {
+        final sent = await telegram.sendVideo(chatId, bytes, caption: 'JARVIS generated video');
+        if (!sent) await telegram.sendMessage(chatId, 'The video was generated, but Telegram could not deliver the file.');
+      }
     } catch (_) {
       await telegram.sendMessage(chatId, 'Video generation unavailable. Check the local worker, FFmpeg and image model configuration.');
     }
@@ -158,7 +164,12 @@ Future<void> _telegramHandleMedia(String chatId, TelegramMedia media) async {
       final outputPath = result['output_path']?.toString() ?? '';
       if (outputPath.isEmpty) throw StateError('The editor returned no output file.');
       final output = await LocalWorkerService.instance.downloadOutput(outputPath);
-      await telegram.sendVideo(chatId, output, caption: 'JARVIS edited video');
+      if (output.length > 50 * 1024 * 1024) {
+        await telegram.sendMessage(chatId, 'The edited video exceeds Telegram delivery limits. The file remains in the local worker output folder.');
+      } else {
+        final sent = await telegram.sendVideo(chatId, output, caption: 'JARVIS edited video');
+        if (!sent) await telegram.sendMessage(chatId, 'The video was edited, but Telegram could not deliver the file.');
+      }
       return;
     }
     await telegram.sendMessage(chatId, 'Analyzing representative video frames…');
@@ -265,7 +276,6 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
     }
     unawaited(_telegramRunCommand(chatId, command));
   };
-  telegram.onCallback = null;
   telegram.onMedia = _telegramHandleMedia;
   executor.onTaskFinished = null;
   if (settings.telegramEnabled) {
