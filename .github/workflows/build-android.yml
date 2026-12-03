@@ -122,9 +122,20 @@ jobs:
           else
             BUILD_MODE="debug"
           fi
-          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          BUILD_TOOLS=""
+          for candidate in "$ANDROID_HOME"/build-tools/*; do
+            if [[ -x "$candidate/aapt" && -x "$candidate/apksigner" ]]; then
+              BUILD_TOOLS="$candidate"
+            fi
+          done
+          if [[ -z "$BUILD_TOOLS" ]]; then
+            echo "No Android build-tools installation contains both aapt and apksigner." >&2
+            find "$ANDROID_HOME/build-tools" -maxdepth 2 -type f \( -name aapt -o -name apksigner \) -print >&2 || true
+            exit 1
+          fi
           AAPT="$BUILD_TOOLS/aapt"
           APKSIGNER="$BUILD_TOOLS/apksigner"
+          echo "Using Android build-tools: $BUILD_TOOLS"
           test -x "$AAPT"
           test -x "$APKSIGNER"
           PUBSPEC_VERSION_LINE="$(grep '^version:' pubspec.yaml)"
@@ -164,7 +175,7 @@ jobs:
               echo "APK signer does not match the pinned production certificate: $APK" >&2
               exit 1
             fi
-            NAME="$(basename "$APK" | sed "s/-$BUILD_MODE\\.apk/.apk/")"
+            NAME="$(basename "$APK" "-$BUILD_MODE.apk").apk"
             cp "$APK" "dist/$NAME"
             sha256sum "dist/$NAME" >> dist/SHA256SUMS.txt
             echo "Verified $NAME ($(( $(stat -c%s "$APK") / 1024 / 1024 )) MiB), signer SHA-256: $CERT_SHA256"
