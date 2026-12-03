@@ -140,10 +140,18 @@ jobs:
           echo "Using Android build-tools: $BUILD_TOOLS"
           test -x "$AAPT"
           test -x "$APKSIGNER"
-          PUBSPEC_VERSION_LINE="$(grep '^version:' pubspec.yaml)"
+          PUBSPEC_VERSION_LINE="$(grep -E '^version:[[:space:]]*' pubspec.yaml || true)"
+          if [[ -z "$PUBSPEC_VERSION_LINE" ]]; then
+            echo "pubspec.yaml is missing its version field." >&2
+            exit 1
+          fi
           PUBSPEC_VERSION="${PUBSPEC_VERSION_LINE#version: }"
           PUBSPEC_CODE="${PUBSPEC_VERSION##*+}"
           PUBSPEC_VERSION="${PUBSPEC_VERSION%%+*}"
+          if [[ ! "$PUBSPEC_CODE" =~ ^[0-9]+$ ]]; then
+            echo "Could not read a numeric build number from pubspec.yaml: $PUBSPEC_VERSION_LINE" >&2
+            exit 1
+          fi
           EXPECTED_CERT="$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
           if [[ "$RELEASE_SIGNED" == "true" && ! "$EXPECTED_CERT" =~ ^[0-9a-f]{64}$ ]]; then
             echo "A valid JARVIS_RELEASE_CERT_SHA256 is required for a production release." >&2
@@ -153,24 +161,46 @@ jobs:
           shopt -s nullglob
           APKS=(build/app/outputs/flutter-apk/*-"$BUILD_MODE".apk)
           if [[ ${#APKS[@]} -eq 0 ]]; then
-            echo "No split-per-ABI APKs were produced." >&2
+            echo "No split-per-ABI APKs were produced in build/app/outputs/flutter-apk." >&2
+            find build/app/outputs -type f -name '*.apk' -print >&2 || true
             exit 1
           fi
+          echo "Found ${#APKS[@]} $BUILD_MODE APK(s); expected package com.mokshith.jarvis.ai version $PUBSPEC_VERSION+$PUBSPEC_CODE."
           : > dist/SHA256SUMS.txt
           for APK in "${APKS[@]}"; do
-            test -s "$APK"
-            BADGING="$("$AAPT" dump badging "$APK")"
-            APP_ID="$(printf '%s\n' "$BADGING" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
-            VERSION_NAME="$(printf '%s\n' "$BADGING" | sed -n "s/^package:.*versionName='\\([^']*\\)'.*/\\1/p" | head -n 1)"
-            VERSION_CODE="$(printf '%s\n' "$BADGING" | sed -n "s/^package:.*versionCode='\\([^']*\\)'.*/\\1/p" | head -n 1)"
-            test "$APP_ID" = "com.mokshith.jarvis.ai"
-            test "$VERSION_NAME" = "$PUBSPEC_VERSION"
-            test "$VERSION_CODE" = "$PUBSPEC_CODE"
-            SIGNATURE_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
-            printf '%s\n' "$SIGNATURE_OUTPUT"
-            CERT_SHA256="$(printf '%s\n' "$SIGNATURE_OUTPUT" | awk '/certificate SHA-256 digest:/ { sub(/^.*certificate SHA-256 digest: /, ""); print; exit }' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+            if [[ ! -s "$APK" ]]; then
+              echo "APK is missing or empty: $APK" >&2
+              exit 1
+            fi
+            if ! BADGING="$("$AAPT" dump badging "$APK" 2>&1)"; then
+              echo "aapt could not read APK metadata: $APK" >&2
+              echo "$BADGING" >&2
+              exit 1
+            fi
+            APP_ID="$(printf '%s\\n' "$BADGING" | awk -F"'" '/^package:/{print $2; exit}')"
+            VERSION_CODE="$(printf '%s\\n' "$BADGING" | sed -n "s/.*versionCode='\\([^']*\\)'.*/\\1/p" | head -n 1)"
+            VERSION_NAME="$(printf '%s\\n' "$BADGING" | sed -n "s/.*versionName='\\([^']*\\)'.*/\\1/p" | head -n 1)"
+            if [[ "$APP_ID" != "com.mokshith.jarvis.ai" ]]; then
+              echo "Wrong package ID in $APK: '$APP_ID'." >&2
+              exit 1
+            fi
+            if [[ "$VERSION_NAME" != "$PUBSPEC_VERSION" ]]; then
+              echo "Wrong versionName in $APK: '$VERSION_NAME'; expected '$PUBSPEC_VERSION'." >&2
+              exit 1
+            fi
+            if [[ "$VERSION_CODE" != "$PUBSPEC_CODE" ]]; then
+              echo "Wrong versionCode in $APK: '$VERSION_CODE'; expected '$PUBSPEC_CODE'." >&2
+              exit 1
+            fi
+            if ! SIGNATURE_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"; then
+              echo "APK signature verification failed: $APK" >&2
+              echo "$SIGNATURE_OUTPUT" >&2
+              exit 1
+            fi
+            printf '%s\\n' "$SIGNATURE_OUTPUT"
+            CERT_SHA256="$(printf '%s\\n' "$SIGNATURE_OUTPUT" | awk '/certificate SHA-256 digest:/ { sub(/^.*certificate SHA-256 digest: /, ""); print; exit }' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
             if [[ ! "$CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
-              echo "Could not verify APK signer for $APK." >&2
+              echo "Could not extract a valid signer SHA-256 digest for $APK." >&2
               exit 1
             fi
             if [[ "$RELEASE_SIGNED" == "true" && "$CERT_SHA256" != "$EXPECTED_CERT" ]]; then
