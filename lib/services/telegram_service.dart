@@ -80,7 +80,6 @@ class TelegramService extends ChangeNotifier {
 
   /// Invoked for each incoming text message from an authorized chat.
   FutureOr<void> Function(String chatId, String text)? onCommand;
-  FutureOr<void> Function(String chatId, String data, String callbackQueryId)? onCallback;
   FutureOr<void> Function(String chatId, TelegramMedia media)? onMedia;
 
   String get _token => SettingsService.instance.telegramToken.trim();
@@ -202,19 +201,12 @@ class TelegramService extends ChangeNotifier {
     await testConnection();
     try {
       await _callApi('setMyCommands', body: {
-        'commands': [
-          {'command': 'start', 'description': 'Start the bridge or run /start TASK'},
-          {'command': 'pair', 'description': 'Pair this private chat using the app code'},
-          {'command': 'status', 'description': 'Show agent, battery and model status'},
-          {'command': 'pause', 'description': 'Pause the active task'},
-          {'command': 'resume', 'description': 'Resume the active task'},
-          {'command': 'stop', 'description': 'Stop the active task'},
-          {'command': 'battery', 'description': 'Show battery level and charging state'},
-          {'command': 'tokens', 'description': 'Show provider-reported token usage'},
-          {'command': 'approve', 'description': 'Approve a pending action using its token'},
-          {'command': 'reject', 'description': 'Reject a pending action using its token'},
-          {'command': 'help', 'description': 'Show bridge commands'},
-        ],
+        'commands': RemoteCommandPolicy.supportedTelegramCommands
+            .map((command) => {
+                  'command': command,
+                  'description': RemoteCommandPolicy.telegramCommandDescriptions[command]!,
+                })
+            .toList(),
       });
     } catch (_) {
       // Bot command shortcuts are optional; keep the bridge usable if this fails.
@@ -285,37 +277,6 @@ class TelegramService extends ChangeNotifier {
     if (update is! Map) return;
 
     final updateId = update['update_id'];
-    final callback = update['callback_query'];
-    if (callback is Map) {
-      final callbackId = (callback['id'] ?? '').toString();
-      final data = (callback['data'] ?? '').toString();
-      final message = callback['message'];
-      final chat = message is Map ? message['chat'] : null;
-      final chatId = chat is Map ? '${chat['id']}' : '';
-      final chatType = chat is Map ? (chat['type'] ?? '').toString() : '';
-      final sender = callback['from'];
-      final senderId = sender is Map ? '${sender['id']}' : '';
-      final settings = SettingsService.instance;
-      final authorized = RemoteCommandPolicy.isAuthorizedPrivateSender(
-        chatId: chatId,
-        chatType: chatType,
-        senderId: senderId,
-        ownerChatId: settings.telegramOwnerChatId,
-        allowedChatIds: settings.telegramAllowedChats,
-      );
-      if (authorized && onCallback != null) {
-        await onCallback!(chatId, data, callbackId);
-      } else if (callbackId.isNotEmpty) {
-        // Acknowledge silently so unauthorized chats learn nothing about
-        // pairing or bridge ownership.
-        await answerCallbackQuery(callbackId);
-      }
-      if (updateId is int) {
-        await SettingsService.instance.setTelegramUpdateOffset(updateId + 1);
-      }
-      return;
-    }
-
     final message = update['message'];
     if (message is! Map) {
       if (updateId is int) {
@@ -424,7 +385,6 @@ class TelegramService extends ChangeNotifier {
   Future<bool> sendMessage(
     String chatId,
     String text, {
-    Map<String, dynamic>? replyMarkup,
     String? parseMode,
   }) async {
     if (_token.isEmpty) return false;
@@ -442,28 +402,12 @@ class TelegramService extends ChangeNotifier {
         'text': safeText.length > 4000
             ? '${safeText.substring(0, 4000)}…'
             : safeText,
-        if (replyMarkup != null) 'reply_markup': replyMarkup,
         if (parseMode != null) 'parse_mode': parseMode,
       });
       return true;
     } catch (_) {
       return false;
     }
-  }
-
-  Future<void> answerCallbackQuery(
-    String callbackQueryId, {
-    String? text,
-    bool showAlert = false,
-  }) async {
-    if (callbackQueryId.isEmpty) return;
-    try {
-      await _callApi('answerCallbackQuery', body: {
-        'callback_query_id': callbackQueryId,
-        if (text != null) 'text': text,
-        'show_alert': showAlert,
-      });
-    } catch (_) {}
   }
 
   Future<bool> editMessage(
