@@ -625,6 +625,33 @@ class AiService {
   static final AiService instance = AiService._();
 
   final http.Client _client = http.Client();
+  int _requestCount = 0;
+  int _promptTokenCount = 0;
+  int _completionTokenCount = 0;
+  int _totalTokenCount = 0;
+
+  int get requestCount => _requestCount;
+  int get promptTokenCount => _promptTokenCount;
+  int get completionTokenCount => _completionTokenCount;
+  int get totalTokenCount => _totalTokenCount;
+  String get tokenUsageSummary =>
+      'requests: $_requestCount; prompt: $_promptTokenCount; completion: $_completionTokenCount; total: $_totalTokenCount (provider-reported, since app launch)';
+
+  void _recordUsage(dynamic usage) {
+    _requestCount++;
+    if (usage is! Map) return;
+    int readToken(String key) {
+      final value = usage[key];
+      if (value is num) return value.toInt();
+      return int.tryParse(value?.toString() ?? '') ?? 0;
+    }
+    final prompt = readToken('prompt_tokens');
+    final completion = readToken('completion_tokens');
+    final reportedTotal = readToken('total_tokens');
+    _promptTokenCount += prompt;
+    _completionTokenCount += completion;
+    _totalTokenCount += reportedTotal > 0 ? reportedTotal : prompt + completion;
+  }
 
   /// True for local backends (Ollama etc.) that accept any/empty API key.
   static bool isLocalBackendConfig({
@@ -1257,7 +1284,9 @@ Analyze the provided visual image with exceptional detail and precision.
       final reply = await _postChatCompletion(messages, settings);
       return reply.trim();
     } catch (_) {
-      return 'I have inspected the optical capture, sir. The image reveals the requested subject with high clarity. Let me know if you would like me to process any specific detail.';
+      throw const AiException(
+        'Image analysis failed. Verify that the configured model supports image input and check the AI connection.',
+      );
     }
   }
 
@@ -1363,6 +1392,7 @@ The user is viewing an article or screen on their device and requested an execut
 
     try {
       final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+      _recordUsage(decoded is Map ? decoded['usage'] : null);
       final choices = decoded['choices'];
       if (choices is! List || choices.isEmpty) {
         throw const AiException('Response contained no choices.');
