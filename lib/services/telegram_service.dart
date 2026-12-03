@@ -79,6 +79,7 @@ class TelegramService extends ChangeNotifier {
 
   /// Invoked for each incoming text message from an authorized chat.
   FutureOr<void> Function(String chatId, String text)? onCommand;
+  FutureOr<void> Function(String chatId, String data)? onCallback;
   FutureOr<void> Function(String chatId, TelegramMedia media)? onMedia;
 
   String get _token => SettingsService.instance.telegramToken.trim();
@@ -245,7 +246,7 @@ class TelegramService extends ChangeNotifier {
           query: {
             'timeout': '25',
             'offset': '$offset',
-            'allowed_updates': jsonEncode(['message']),
+            'allowed_updates': jsonEncode(['message', 'callback_query']),
           },
         );
         _consecutiveErrors = 0;
@@ -276,6 +277,30 @@ class TelegramService extends ChangeNotifier {
     if (update is! Map) return;
 
     final updateId = update['update_id'];
+    final callback = update['callback_query'];
+    if (callback is Map) {
+      final callbackMessage = callback['message'];
+      final callbackChat = callbackMessage is Map ? callbackMessage['chat'] : null;
+      final chatId = callbackChat is Map ? '${callbackChat['id']}' : '';
+      final chatType = callbackChat is Map ? (callbackChat['type'] ?? '').toString() : '';
+      final sender = callback['from'];
+      final senderId = sender is Map ? '${sender['id']}' : '';
+      final settings = SettingsService.instance;
+      final authorized = RemoteCommandPolicy.isAuthorizedPrivateSender(
+        chatId: chatId, chatType: chatType, senderId: senderId,
+        ownerChatId: settings.telegramOwnerChatId,
+      );
+      final callbackId = (callback['id'] ?? '').toString();
+      final data = (callback['data'] ?? '').toString();
+      await answerCallbackQuery(callbackId, text: authorized ? null : 'Not authorized');
+      if (authorized && chatId.isNotEmpty && data.isNotEmpty && onCallback != null) {
+        await onCallback!(chatId, data);
+      }
+      if (updateId is int) {
+        await SettingsService.instance.setTelegramUpdateOffset(updateId + 1);
+      }
+      return;
+    }
     final message = update['message'];
     if (message is! Map) {
       if (updateId is int) {
@@ -384,6 +409,7 @@ class TelegramService extends ChangeNotifier {
     String chatId,
     String text, {
     String? parseMode,
+    Map<String, dynamic>? replyMarkup,
   }) async {
     if (_token.isEmpty) return false;
     try {
@@ -401,11 +427,22 @@ class TelegramService extends ChangeNotifier {
             ? '${safeText.substring(0, 4000)}…'
             : safeText,
         if (parseMode != null) 'parse_mode': parseMode,
+        if (replyMarkup != null) 'reply_markup': replyMarkup,
       });
       return true;
     } catch (_) {
       return false;
     }
+  }
+
+  Future<void> answerCallbackQuery(String callbackQueryId, {String? text}) async {
+    if (callbackQueryId.isEmpty || _token.isEmpty) return;
+    try {
+      await _callApi('answerCallbackQuery', body: {
+        'callback_query_id': callbackQueryId,
+        if (text != null && text.isNotEmpty) 'text': text,
+      });
+    } catch (_) {}
   }
 
   Future<bool> sendPhoto(String chatId, dynamic photoData,
