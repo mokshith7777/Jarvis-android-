@@ -2,6 +2,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jarvis_android/services/remote_command_policy.dart';
 
 void main() {
+  group('Telegram-only bridge surface', () {
+    test('allows only the minimal bridge command names', () {
+      expect(RemoteCommandPolicy.isSupportedTelegramCommand('/status'), isTrue);
+      expect(RemoteCommandPolicy.isSupportedTelegramCommand('/battery'), isTrue);
+      expect(RemoteCommandPolicy.isSupportedTelegramCommand('/tokens'), isTrue);
+      expect(RemoteCommandPolicy.isSupportedTelegramCommand('/pair'), isTrue);
+      expect(RemoteCommandPolicy.isSupportedTelegramCommand('/menu'), isFalse);
+      expect(RemoteCommandPolicy.isSupportedTelegramCommand('/dashboard'), isFalse);
+      expect(RemoteCommandPolicy.isSupportedTelegramCommand('/screenshot'), isFalse);
+      expect(RemoteCommandPolicy.isSupportedTelegramCommand('/model'), isFalse);
+    });
+
+    test('accepts only image and video attachment MIME types', () {
+      expect(RemoteCommandPolicy.isSupportedMediaMimeType('image/jpeg'), isTrue);
+      expect(RemoteCommandPolicy.isSupportedMediaMimeType('video/mp4'), isTrue);
+      expect(RemoteCommandPolicy.isSupportedMediaMimeType('application/pdf'), isFalse);
+      expect(RemoteCommandPolicy.isSupportedMediaMimeType('text/plain'), isFalse);
+    });
+  });
   group('Telegram sender authorization', () {
     test('authorizes only the paired private owner identity', () {
       expect(
@@ -10,22 +29,20 @@ void main() {
           chatType: 'private',
           senderId: '12345',
           ownerChatId: '12345',
-          allowedChatIds: const [],
         ),
         isTrue,
       );
     });
 
-    test('allows an explicitly listed private chat with matching sender', () {
+    test('rejects a second private chat because only the paired owner is allowed', () {
       expect(
         RemoteCommandPolicy.isAuthorizedPrivateSender(
           chatId: '23456',
           chatType: 'private',
           senderId: '23456',
           ownerChatId: '12345',
-          allowedChatIds: const ['23456'],
         ),
-        isTrue,
+        isFalse,
       );
     });
 
@@ -40,7 +57,6 @@ void main() {
             chatType: chatType,
             senderId: senderId,
             ownerChatId: '12345',
-            allowedChatIds: const [],
           );
 
       expect(

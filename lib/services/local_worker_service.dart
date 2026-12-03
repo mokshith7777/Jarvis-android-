@@ -83,4 +83,43 @@ class LocalWorkerService {
       _post('/edit-video', {'input_path': inputPath});
   Future<Map<String, dynamic>> generateStoryboardVideo(String prompt) =>
       _post('/generate-storyboard-video', {'prompt': prompt, 'scenes': 4});
+
+  Future<Map<String, dynamic>> uploadMedia(
+    List<int> bytes, {
+    required String filename,
+    required String contentType,
+  }) async {
+    final uri = Uri.parse('$baseUrl/media/upload').replace(
+      queryParameters: {'filename': filename},
+    );
+    final response = await _client.post(
+      uri,
+      headers: {'Content-Type': contentType},
+      body: bytes,
+    ).timeout(const Duration(minutes: 2));
+    final data = _decodeBody(response.body);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(_httpError(data, response.statusCode));
+    }
+    return data;
+  }
+
+  Future<String> videoPreview(String inputPath) async {
+    final data = await _post('/media/video-preview', {'input_path': inputPath});
+    final encoded = data['base64']?.toString() ?? '';
+    if (encoded.isEmpty) throw Exception('Local worker returned no video preview.');
+    return encoded;
+  }
+
+  Future<List<int>> downloadOutput(String path) async {
+    final uri = Uri.parse('$baseUrl/media/download').replace(
+      queryParameters: {'path': path},
+    );
+    final response = await _client.get(uri).timeout(const Duration(minutes: 3));
+    if (response.statusCode < 200 || response.statusCode >= 300 ||
+        response.bodyBytes.isEmpty) {
+      throw Exception('Local worker output download failed (HTTP ${response.statusCode}).');
+    }
+    return response.bodyBytes;
+  }
 }

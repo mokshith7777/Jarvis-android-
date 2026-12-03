@@ -2,6 +2,33 @@
 class RemoteCommandPolicy {
   RemoteCommandPolicy._();
 
+  static const Map<String, String> telegramCommandDescriptions = {
+    'start': 'Start the bridge or run /start TASK',
+    'pair': 'Pair this private chat using the app code',
+    'status': 'Show agent, battery and model status',
+    'pause': 'Pause the active task',
+    'resume': 'Resume the active task',
+    'stop': 'Stop the active task',
+    'battery': 'Show battery level and charging state',
+    'tokens': 'Show provider-reported token usage',
+    'approve': 'Approve a pending action using its token',
+    'reject': 'Reject a pending action using its token',
+    'help': 'Show bridge commands',
+  };
+
+  static final List<String> supportedTelegramCommands =
+      telegramCommandDescriptions.keys.toList();
+
+  static bool isSupportedTelegramCommand(String command) =>
+      supportedTelegramCommands.contains(
+        command.toLowerCase().trim().replaceFirst(RegExp(r'^/'), ''),
+      );
+
+  static bool isSupportedMediaMimeType(String mimeType) {
+    final value = mimeType.toLowerCase().trim();
+    return value.startsWith('image/') || value.startsWith('video/');
+  }
+
   static bool isPrivateSelfChat({
     required String chatId,
     required String chatType,
@@ -18,7 +45,6 @@ class RemoteCommandPolicy {
     required String chatType,
     required String senderId,
     required String ownerChatId,
-    required Iterable<String> allowedChatIds,
   }) {
     if (!isPrivateSelfChat(
       chatId: chatId,
@@ -28,8 +54,7 @@ class RemoteCommandPolicy {
       return false;
     }
 
-    return (ownerChatId.isNotEmpty && chatId == ownerChatId) ||
-        allowedChatIds.contains(chatId);
+    return ownerChatId.isNotEmpty && chatId == ownerChatId;
   }
 
   /// Returns a user-safe explanation when an operation must be initiated on

@@ -268,8 +268,8 @@ class TaskExecutor extends ChangeNotifier {
   // Main loop
   // ------------------------------------------------------------------
 
-  /// Executes [goal]. When [telegramChatId] is set, completion (with a
-  /// screenshot) is reported back through [onTaskFinished].
+  /// Executes [goal]. When [telegramChatId] is set, the completion summary
+  /// is reported back through [onTaskFinished].
   Future<TaskStatus> executeTask(String goal, {String? telegramChatId}) async {
     if (isBusy) {
       _log(ChatMessage.error('Another task is already running.'));

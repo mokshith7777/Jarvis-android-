@@ -9,12 +9,46 @@ import '../models/task_history_entry.dart';
 import 'settings_service.dart';
 import 'remote_command_policy.dart';
 
+/// Telegram media downloaded from an authorized private chat.
+class TelegramMedia {
+  const TelegramMedia({
+    required this.kind,
+    required this.bytes,
+    required this.mimeType,
+    required this.fileName,
+    this.caption = '',
+  });
+
+  final String kind;
+  final List<int> bytes;
+  final String mimeType;
+  final String fileName;
+  final String caption;
+}
+
+class _TelegramMediaDescriptor {
+  const _TelegramMediaDescriptor({
+    required this.fileId,
+    required this.kind,
+    required this.mimeType,
+    required this.fileName,
+    required this.fileSize,
+    required this.caption,
+  });
+
+  final String fileId;
+  final String kind;
+  final String mimeType;
+  final String fileName;
+  final int fileSize;
+  final String caption;
+}
+
 /// Optional Telegram transport for the JARVIS Android app.
 ///
 /// The Android app owns the bot connection and polls Telegram while its
 /// process is alive. The app's native chat remains the primary interface.
-/// Only a locally generated, short-lived pairing code or an explicitly
-/// configured allow-list can authorize a private chat.
+/// Only the paired owner identity in a direct private chat is authorized.
 class TelegramService extends ChangeNotifier {
   TelegramService._();
   static final TelegramService instance = TelegramService._();
@@ -45,7 +79,7 @@ class TelegramService extends ChangeNotifier {
 
   /// Invoked for each incoming text message from an authorized chat.
   FutureOr<void> Function(String chatId, String text)? onCommand;
-  FutureOr<void> Function(String chatId, String data, String callbackQueryId)? onCallback;
+  FutureOr<void> Function(String chatId, TelegramMedia media)? onMedia;
 
   String get _token => SettingsService.instance.telegramToken.trim();
 
@@ -166,17 +200,12 @@ class TelegramService extends ChangeNotifier {
     await testConnection();
     try {
       await _callApi('setMyCommands', body: {
-        'commands': [
-          {'command': 'menu', 'description': 'Open the JARVIS control center'},
-          {'command': 'status', 'description': 'Show live agent and device status'},
-          {'command': 'dashboard', 'description': 'Open the JARVIS dashboard'},
-          {'command': 'model', 'description': 'Set the active AI model name'},
-          {'command': 'screenshot', 'description': 'Send a device screenshot'},
-          {'command': 'pause', 'description': 'Pause the active agent task'},
-          {'command': 'resume', 'description': 'Resume the active agent task'},
-          {'command': 'cancel', 'description': 'Cancel the active agent task'},
-          {'command': 'help', 'description': 'Show JARVIS bridge help'},
-        ],
+        'commands': RemoteCommandPolicy.supportedTelegramCommands
+            .map((command) => {
+                  'command': command,
+                  'description': RemoteCommandPolicy.telegramCommandDescriptions[command]!,
+                })
+            .toList(),
       });
     } catch (_) {
       // Bot command shortcuts are optional; keep the bridge usable if this fails.
@@ -216,7 +245,7 @@ class TelegramService extends ChangeNotifier {
           query: {
             'timeout': '25',
             'offset': '$offset',
-            'allowed_updates': jsonEncode(['message', 'callback_query']),
+            'allowed_updates': jsonEncode(['message']),
           },
         );
         _consecutiveErrors = 0;
@@ -247,37 +276,6 @@ class TelegramService extends ChangeNotifier {
     if (update is! Map) return;
 
     final updateId = update['update_id'];
-    final callback = update['callback_query'];
-    if (callback is Map) {
-      final callbackId = (callback['id'] ?? '').toString();
-      final data = (callback['data'] ?? '').toString();
-      final message = callback['message'];
-      final chat = message is Map ? message['chat'] : null;
-      final chatId = chat is Map ? '${chat['id']}' : '';
-      final chatType = chat is Map ? (chat['type'] ?? '').toString() : '';
-      final sender = callback['from'];
-      final senderId = sender is Map ? '${sender['id']}' : '';
-      final settings = SettingsService.instance;
-      final authorized = RemoteCommandPolicy.isAuthorizedPrivateSender(
-        chatId: chatId,
-        chatType: chatType,
-        senderId: senderId,
-        ownerChatId: settings.telegramOwnerChatId,
-        allowedChatIds: settings.telegramAllowedChats,
-      );
-      if (authorized && onCallback != null) {
-        await onCallback!(chatId, data, callbackId);
-      } else if (callbackId.isNotEmpty) {
-        // Acknowledge silently so unauthorized chats learn nothing about
-        // pairing or bridge ownership.
-        await answerCallbackQuery(callbackId);
-      }
-      if (updateId is int) {
-        await SettingsService.instance.setTelegramUpdateOffset(updateId + 1);
-      }
-      return;
-    }
-
     final message = update['message'];
     if (message is! Map) {
       if (updateId is int) {
@@ -292,14 +290,14 @@ class TelegramService extends ChangeNotifier {
     final sender = message['from'];
     final senderId = sender is Map ? '${sender['id']}' : '';
     final text = message['text'];
-    if (chatId.isEmpty || text is! String || text.trim().isEmpty) {
+    final command = text is String ? text.trim() : '';
+    final mediaDescriptor = _describeMedia(message);
+    if (chatId.isEmpty || (command.isEmpty && mediaDescriptor == null)) {
       if (updateId is int) {
         await SettingsService.instance.setTelegramUpdateOffset(updateId + 1);
       }
       return;
     }
-
-    final command = text.trim();
     final pairMatch = RegExp(
       r'^/pair(?:@\w+)?\s+([0-9]{6})$',
       caseSensitive: false,
@@ -333,14 +331,20 @@ class TelegramService extends ChangeNotifier {
         chatType: chatType,
         senderId: senderId,
         ownerChatId: settings.telegramOwnerChatId,
-        allowedChatIds: settings.telegramAllowedChats,
       );
 
       // Unknown users, group chats and mismatched sender/chat identities are
       // deliberately ignored without disclosing pairing or bot information.
-      if (isAuthorized && onCommand != null) {
+      if (isAuthorized && mediaDescriptor != null && onMedia != null) {
+        try {
+          final media = await _downloadMedia(mediaDescriptor);
+          await onMedia!(chatId, media);
+        } catch (_) {
+          await sendMessage(chatId, 'Media could not be downloaded or processed. Check the Android bridge and local worker status.');
+        }
+      } else if (isAuthorized && command.isNotEmpty && onCommand != null) {
         await onCommand!(chatId, command);
-      } else if (isAuthorized) {
+      } else if (isAuthorized && command.isNotEmpty) {
         await sendMessage(chatId, 'JARVIS command handler is not ready.');
       }
     }
@@ -379,7 +383,6 @@ class TelegramService extends ChangeNotifier {
   Future<bool> sendMessage(
     String chatId,
     String text, {
-    Map<String, dynamic>? replyMarkup,
     String? parseMode,
   }) async {
     if (_token.isEmpty) return false;
@@ -397,64 +400,12 @@ class TelegramService extends ChangeNotifier {
         'text': safeText.length > 4000
             ? '${safeText.substring(0, 4000)}…'
             : safeText,
-        if (replyMarkup != null) 'reply_markup': replyMarkup,
         if (parseMode != null) 'parse_mode': parseMode,
       });
       return true;
     } catch (_) {
       return false;
     }
-  }
-
-  Future<void> answerCallbackQuery(
-    String callbackQueryId, {
-    String? text,
-    bool showAlert = false,
-  }) async {
-    if (callbackQueryId.isEmpty) return;
-    try {
-      await _callApi('answerCallbackQuery', body: {
-        'callback_query_id': callbackQueryId,
-        if (text != null) 'text': text,
-        'show_alert': showAlert,
-      });
-    } catch (_) {}
-  }
-
-  Future<bool> editMessage(
-    String chatId,
-    int messageId,
-    String text, {
-    Map<String, dynamic>? replyMarkup,
-  }) async {
-    try {
-      final safeText = RemoteCommandPolicy.sanitizeOutboundText(
-        text,
-        secrets: [
-        _token,
-        SettingsService.instance.apiKey,
-        SettingsService.instance.homeAssistantToken,
-      ],
-      );
-      await _callApi('editMessageText', body: {
-        'chat_id': chatId,
-        'message_id': messageId,
-        'text': safeText.length > 4000
-            ? '${safeText.substring(0, 4000)}…'
-            : safeText,
-        if (replyMarkup != null) 'reply_markup': replyMarkup,
-      });
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  /// Sends a PNG/JPEG screenshot encoded as base64.
-  Future<bool> sendScreenshot(String chatId, String base64Image,
-      {String? caption}) {
-    return sendPhoto(chatId, base64Image,
-        caption: caption ?? 'JARVIS screenshot');
   }
 
   Future<bool> sendPhoto(String chatId, dynamic photoData,
@@ -485,6 +436,117 @@ class TelegramService extends ChangeNotifier {
       final response = await _httpClient.send(request).timeout(
             const Duration(seconds: 30),
           );
+      final body = await response.stream.bytesToString();
+      if (response.statusCode != 200) return false;
+      final decoded = jsonDecode(body);
+      return decoded is Map && decoded['ok'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  _TelegramMediaDescriptor? _describeMedia(Map message) {
+    final caption = (message['caption'] ?? '').toString();
+    final photos = message['photo'];
+    if (photos is List && photos.isNotEmpty) {
+      final sizes = photos.whereType<Map>().toList();
+      if (sizes.isNotEmpty) {
+        sizes.sort((a, b) =>
+            ((a['file_size'] as num?)?.toInt() ?? 0).compareTo(
+              (b['file_size'] as num?)?.toInt() ?? 0,
+            ));
+        final photo = sizes.last;
+        final fileId = (photo['file_id'] ?? '').toString();
+        if (fileId.isNotEmpty) {
+          return _TelegramMediaDescriptor(
+            fileId: fileId,
+            kind: 'image',
+            mimeType: 'image/jpeg',
+            fileName: 'telegram-photo.jpg',
+            fileSize: (photo['file_size'] as num?)?.toInt() ?? 0,
+            caption: caption,
+          );
+        }
+      }
+    }
+    final video = message['video'];
+    if (video is Map) {
+      final fileId = (video['file_id'] ?? '').toString();
+      if (fileId.isNotEmpty) {
+        return _TelegramMediaDescriptor(
+          fileId: fileId,
+          kind: 'video',
+          mimeType: (video['mime_type'] ?? 'video/mp4').toString(),
+          fileName: (video['file_name'] ?? 'telegram-video.mp4').toString(),
+          fileSize: (video['file_size'] as num?)?.toInt() ?? 0,
+          caption: caption,
+        );
+      }
+    }
+    final document = message['document'];
+    if (document is Map) {
+      final mimeType = (document['mime_type'] ?? '').toString();
+      final kind = RemoteCommandPolicy.isSupportedMediaMimeType(mimeType)
+          ? (mimeType.startsWith('image/') ? 'image' : 'video')
+          : '';
+      final fileId = (document['file_id'] ?? '').toString();
+      if (kind.isNotEmpty && fileId.isNotEmpty) {
+        return _TelegramMediaDescriptor(
+          fileId: fileId,
+          kind: kind,
+          mimeType: mimeType,
+          fileName: (document['file_name'] ?? 'telegram-media').toString(),
+          fileSize: (document['file_size'] as num?)?.toInt() ?? 0,
+          caption: caption,
+        );
+      }
+    }
+    return null;
+  }
+
+  Future<TelegramMedia> _downloadMedia(_TelegramMediaDescriptor descriptor) async {
+    const maxBytes = 20 * 1024 * 1024;
+    if (descriptor.fileSize > maxBytes) {
+      throw StateError('Telegram media exceeds the supported 20 MB download limit.');
+    }
+    final file = await _callApi('getFile', query: {'file_id': descriptor.fileId});
+    final filePath = (file['file_path'] ?? '').toString();
+    if (filePath.isEmpty) throw StateError('Telegram did not return a media file path.');
+    final uri = Uri.https('api.telegram.org', '/file/bot$_token/$filePath');
+    final response = await _httpClient.get(uri).timeout(const Duration(seconds: 60));
+    if (response.statusCode != 200 || response.bodyBytes.isEmpty ||
+        response.bodyBytes.length > maxBytes) {
+      throw StateError('Telegram media download failed or exceeded the size limit.');
+    }
+    return TelegramMedia(
+      kind: descriptor.kind,
+      bytes: response.bodyBytes,
+      mimeType: descriptor.mimeType,
+      fileName: descriptor.fileName,
+      caption: descriptor.caption,
+    );
+  }
+
+  Future<bool> sendVideo(String chatId, List<int> videoData, {String? caption}) async {
+    if (_token.isEmpty || videoData.isEmpty) return false;
+    try {
+      final safeCaption = RemoteCommandPolicy.sanitizeOutboundText(
+        caption ?? 'JARVIS video',
+        secrets: [
+          _token,
+          SettingsService.instance.apiKey,
+          SettingsService.instance.homeAssistantToken,
+        ],
+      );
+      final request = http.MultipartRequest('POST', _apiUri('sendVideo'))
+        ..fields['chat_id'] = chatId
+        ..fields['caption'] = safeCaption
+        ..files.add(http.MultipartFile.fromBytes(
+          'video',
+          videoData,
+          filename: 'jarvis-output.mp4',
+        ));
+      final response = await _httpClient.send(request).timeout(const Duration(minutes: 3));
       final body = await response.stream.bytesToString();
       if (response.statusCode != 200) return false;
       final decoded = jsonDecode(body);

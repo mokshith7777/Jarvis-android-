@@ -25,7 +25,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final TextEditingController _apiKeyController;
   late final TextEditingController _modelController;
   late final TextEditingController _tokenController;
-  late final TextEditingController _chatsController;
 
   bool _obscureKey = true;
   bool _obscureToken = true;
@@ -40,8 +39,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _apiKeyController = TextEditingController(text: _settings.apiKey);
     _modelController = TextEditingController(text: _settings.model);
     _tokenController = TextEditingController(text: _settings.telegramToken);
-    _chatsController =
-        TextEditingController(text: _settings.telegramAllowedChats.join(', '));
     _lastSyncedProvider = _settings.provider;
 
     PersonalityService.instance.init().then((_) {
@@ -55,12 +52,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ]) {
       c.addListener(_onAiFieldChanged);
     }
-    for (final c in [
-      _tokenController,
-      _chatsController,
-    ]) {
-      c.addListener(_onTelegramFieldChanged);
-    }
+    _tokenController.addListener(_onTelegramFieldChanged);
     _settings.addListener(_onSettingsChanged);
     _telegram.addListener(_onTelegramChanged);
     PersonalityService.instance.addListener(_onServiceChanged);
@@ -78,17 +70,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ]) {
       c.removeListener(_onAiFieldChanged);
     }
-    for (final c in [
-      _tokenController,
-      _chatsController,
-    ]) {
-      c.removeListener(_onTelegramFieldChanged);
-    }
+    _tokenController.removeListener(_onTelegramFieldChanged);
+
     _baseUrlController.dispose();
     _apiKeyController.dispose();
     _modelController.dispose();
     _tokenController.dispose();
-    _chatsController.dispose();
     super.dispose();
   }
 
@@ -124,17 +111,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _modelController.text.trim() != _settings.model;
 
   bool get _telegramDirty =>
-      _tokenController.text.trim() != _settings.telegramToken ||
-      _chatsController.text.trim() != _settings.telegramAllowedChats.join(', ');
+      _tokenController.text.trim() != _settings.telegramToken;
 
   Future<void> _saveTelegramSettings() async {
     await _settings.setTelegramToken(_tokenController.text.trim());
-    await _settings.setTelegramAllowedChats(
-      _chatsController.text
-          .split(RegExp(r'[,\s]+'))
-          .where((s) => s.isNotEmpty)
-          .toList(),
-    );
     var message = 'Telegram settings saved.';
     if (_settings.telegramEnabled) {
       try {
@@ -192,12 +172,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     if (_telegramDirty) {
       await _settings.setTelegramToken(_tokenController.text.trim());
-      await _settings.setTelegramAllowedChats(
-        _chatsController.text
-            .split(RegExp(r'[,\s]+'))
-            .where((s) => s.isNotEmpty)
-            .toList(),
-      );
     }
     await _settings.setTelegramEnabled(true);
     try {
@@ -826,13 +800,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               onPressed: () => setState(() => _obscureToken = !_obscureToken),
             ),
-          ),
-          const SizedBox(height: 12),
-          GlassTextField(
-            controller: _chatsController,
-            labelText: 'Allowed Private Chat IDs',
-            hintText: 'Optional comma-separated private chat IDs only',
-            prefixIcon: const Icon(Icons.group_outlined, size: 20),
           ),
           const SizedBox(height: 14),
           SizedBox(
