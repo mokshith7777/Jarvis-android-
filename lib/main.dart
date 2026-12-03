@@ -149,6 +149,7 @@ Future<void> _telegramHandleMedia(String chatId, TelegramMedia media) async {
             ? 'Describe this image, read visible text, and answer with useful details.'
             : media.caption.trim(),
         base64Image: base64Encode(media.bytes),
+        mimeType: media.mimeType,
       );
       await telegram.sendMessage(chatId, answer);
       return;
