@@ -3,7 +3,7 @@ name: JARVIS PRO Android Release
 on:
   workflow_dispatch:
   push:
-    branches: [main, jarvis-pro-v2, 'fix/**']
+    branches: [main, jarvis-pro-v2, 'fix/**', 'feat/telegram-only-agent-bridge']
     paths:
       - "lib/**"
       - "test/**"
