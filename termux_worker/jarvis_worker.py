@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Loopback-only JARVIS worker for Termux. No API keys or cloud inference."""
 import html
+import uuid
 import ipaddress
 import json
 import os
@@ -15,7 +16,8 @@ from pathlib import Path
 from urllib.parse import quote_plus, urlparse, parse_qs
 from urllib.request import Request, urlopen, build_opener, HTTPRedirectHandler
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 HOST = "127.0.0.1"
@@ -52,6 +54,8 @@ class VideoBody(BaseModel):
 class StoryBody(BaseModel):
     prompt: str
     scenes: int = 4
+class MediaPathBody(BaseModel):
+    input_path: str
 
 def available_ram_mb():
     try:
@@ -220,6 +224,47 @@ def browse(body: BrowseBody):
         except HTTPException:
             continue
     return {"query": query, "results": results, "extracted_pages": pages}
+
+def safe_input_path(requested):
+    root = OUT.resolve()
+    source = Path(requested).expanduser().resolve()
+    if not source.is_relative_to(root) or not source.is_file():
+        raise HTTPException(400, "Input media must be inside the JARVIS worker output directory.")
+    return source
+
+@app.post("/media/upload")
+async def upload_media(request: Request, filename: str = "telegram-media.bin"):
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].lower()
+    if not (content_type.startswith("image/") or content_type.startswith("video/")):
+        raise HTTPException(415, "Only image and video uploads are accepted.")
+    data = await request.body()
+    if not data or len(data) > 20 * 1024 * 1024:
+        raise HTTPException(413, "Media must be between 1 byte and 20 MB.")
+    suffix = Path(filename).suffix.lower()
+    allowed = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".jpg", ".jpeg", ".png", ".webp"}
+    if suffix not in allowed:
+        suffix = ".mp4" if content_type.startswith("video/") else ".jpg"
+    target = OUT / ("telegram-" + uuid.uuid4().hex + suffix)
+    target.write_bytes(data)
+    return {"ok": True, "input_path": str(target), "size": len(data)}
+
+@app.post("/media/video-preview")
+def video_preview(body: MediaPathBody):
+    source = safe_input_path(body.input_path)
+    preview = OUT / ("preview-" + uuid.uuid4().hex + ".jpg")
+    run_cmd([FFMPEG, "-y", "-i", str(source), "-vf",
+             "fps=1/5,scale=320:-1,tile=2x2", "-frames:v", "1", str(preview)], timeout=240)
+    if not preview.is_file() or preview.stat().st_size == 0:
+        raise HTTPException(422, "Could not extract preview frames from this video.")
+    import base64
+    encoded = base64.b64encode(preview.read_bytes()).decode("ascii")
+    preview.unlink(missing_ok=True)
+    return {"ok": True, "mime_type": "image/jpeg", "base64": encoded}
+
+@app.get("/media/download")
+def download_media(path: str):
+    source = safe_input_path(path)
+    return FileResponse(source)
 
 @app.post("/generate-image")
 def generate_image(body: ImageBody):
