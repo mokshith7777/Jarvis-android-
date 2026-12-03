@@ -945,6 +945,9 @@ You cannot directly tap the screen in this mode. If the user asks you to perform
           }
           try {
             final json = jsonDecode(data);
+            if (json is Map && json['usage'] is Map) {
+              _recordUsage(json['usage']);
+            }
             final choices = json['choices'] as List?;
             if (choices != null && choices.isNotEmpty) {
               final firstChoice = choices[0];
