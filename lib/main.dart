@@ -234,18 +234,18 @@ Future<void> _showTelegramModels(String chatId, {int page = 0}) async {
     for (var i = start; i < end; i += 2) {
       final row = <Map<String, String>>[];
       for (var j = i; j < (i + 2).clamp(i, end).toInt(); j++) {
-        final label = '\${j + 1}. \${session.models[j]}';
+        final label = '${j + 1}. ${session.models[j]}';
         row.add({'text': label.length > 60 ? label.substring(0, 60) : label, 'callback_data': 'model:select:$j'});
       }
       rows.add(row);
     }
     final navigation = <Map<String, String>>[];
-    if (session.page > 0) navigation.add({'text': 'Previous', 'callback_data': 'model:page:\${session.page - 1}'});
-    if (session.page + 1 < pageCount) navigation.add({'text': 'Next', 'callback_data': 'model:page:\${session.page + 1}'});
+    if (session.page > 0) navigation.add({'text': 'Previous', 'callback_data': 'model:page:${session.page - 1}'});
+    if (session.page + 1 < pageCount) navigation.add({'text': 'Next', 'callback_data': 'model:page:${session.page + 1}'});
     if (navigation.isNotEmpty) rows.add(navigation);
-    await telegram.sendMessage(chatId, 'Available models: \${session.models.length}\\nActive model: \${SettingsService.instance.model}\\nPage \${session.page + 1}/$pageCount. Tap a model or send its number.', replyMarkup: {'inline_keyboard': rows});
+    await telegram.sendMessage(chatId, 'Available models: ${session.models.length}\nActive model: ${SettingsService.instance.model}\nPage ${session.page + 1}/$pageCount. Tap a model or send its number.', replyMarkup: {'inline_keyboard': rows});
   } catch (error) {
-    await telegram.sendMessage(chatId, 'Model discovery failed: \${error.toString().replaceAll(RegExp(r'\\s+'), ' ')}');
+    await telegram.sendMessage(chatId, 'Model discovery failed: ${error.toString().replaceAll(RegExp(r'\s+'), ' ')}');
   }
 }
 Future<void> _selectTelegramModel(String chatId, int index) async {
@@ -277,7 +277,12 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
       );
       return;
     }
-    if (lower == '/model' || lower == 'change ai model') {\n      await _showTelegramModels(chatId);\n      return;\n    }\n    final modelSession = _telegramModelSessions[chatId];\n    if (modelSession != null && RegExp(r'^[0-9]+
+    if (lower == '/model' || lower == 'change ai model') {
+      await _showTelegramModels(chatId);
+      return;
+    }
+    final modelSession = _telegramModelSessions[chatId];
+    if (modelSession != null && RegExp(r'^[0-9]+
       await telegram.sendMessage(chatId, await _telegramStatus());
       return;
     }
@@ -410,7 +415,11 @@ void overlayMain() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const OverlayApp());
 }
-).hasMatch(command)) {\n      await _selectTelegramModel(chatId, int.parse(command) - 1);\n      return;\n    }\n    if (lower == '/status') {
+).hasMatch(command)) {
+      await _selectTelegramModel(chatId, int.parse(command) - 1);
+      return;
+    }
+    if (lower == '/status') {
       await telegram.sendMessage(chatId, await _telegramStatus());
       return;
     }
@@ -605,7 +614,11 @@ void overlayMain() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const OverlayApp());
 }
-).hasMatch(command)) {\n      await _selectTelegramModel(chatId, int.parse(command) - 1);\n      return;\n    }\n    if (lower == '/status') {
+).hasMatch(command)) {
+      await _selectTelegramModel(chatId, int.parse(command) - 1);
+      return;
+    }
+    if (lower == '/status') {
       await telegram.sendMessage(chatId, await _telegramStatus());
       return;
     }
@@ -800,7 +813,11 @@ void overlayMain() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const OverlayApp());
 }
-).hasMatch(command)) {\n      await _selectTelegramModel(chatId, int.parse(command) - 1);\n      return;\n    }\n    if (lower == '/status') {
+).hasMatch(command)) {
+      await _selectTelegramModel(chatId, int.parse(command) - 1);
+      return;
+    }
+    if (lower == '/status') {
       await telegram.sendMessage(chatId, await _telegramStatus());
       return;
     }
