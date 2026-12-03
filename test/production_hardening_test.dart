@@ -3,6 +3,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:jarvis_android/services/ai_service.dart';
 import 'package:jarvis_android/services/local_worker_service.dart';
+import 'package:jarvis_android/services/image_payload_validator.dart';
+import 'dart:convert';
 
 void main() {
   group('Local backend address validation', () {
@@ -101,4 +103,55 @@ void main() {
       );
     });
   });
+  group('Multimodal image payload validation', () {
+    test('detects JPEG, PNG and WEBP from their byte signatures', () {
+      final jpeg = <int>[0xFF, 0xD8, 0xFF, ...List<int>.filled(12, 0)];
+      final png = <int>[
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        ...List<int>.filled(8, 0),
+      ];
+      final webp = <int>[
+        0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50,
+      ];
+
+      expect(
+        ImagePayloadValidator.toDataUrl(base64.encode(jpeg)),
+        startsWith('data:image/jpeg;base64,'),
+      );
+      expect(
+        ImagePayloadValidator.toDataUrl(base64.encode(png)),
+        startsWith('data:image/png;base64,'),
+      );
+      expect(
+        ImagePayloadValidator.toDataUrl(base64.encode(webp)),
+        startsWith('data:image/webp;base64,'),
+      );
+    });
+
+    test('uses detected MIME when a data URL declares the wrong image type', () {
+      final png = <int>[
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        ...List<int>.filled(8, 0),
+      ];
+      final input = 'data:image/jpeg;base64,${base64.encode(png)}';
+      expect(
+        ImagePayloadValidator.toDataUrl(input),
+        startsWith('data:image/png;base64,'),
+      );
+    });
+
+    test('rejects malformed and unsupported image payloads', () {
+      expect(
+        () => ImagePayloadValidator.toDataUrl('not-base64'),
+        throwsFormatException,
+      );
+      expect(
+        () => ImagePayloadValidator.toDataUrl(
+          base64.encode(List<int>.filled(16, 0)),
+        ),
+        throwsFormatException,
+      );
+    });
+  });
+
 }
