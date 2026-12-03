@@ -29,7 +29,6 @@ GitHub **Packages is not used** for this project. APK distribution is via Releas
 - User-driven Android app/screen workflows.
 - Local task history, settings, and optional indexing.
 - Minimal Telegram-only chat bridge for the on-device JARVIS agent, with status/task commands and optional local-worker media processing.
-- Optional integrations such as Home Assistant.
 
 These features may request sensitive permissions. Enable only features you use and review each permission before granting it.
 
