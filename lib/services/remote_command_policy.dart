@@ -16,7 +16,7 @@ class RemoteCommandPolicy {
     'help': 'Show bridge commands',
   };
 
-  static const List<String> supportedTelegramCommands =
+  static final List<String> supportedTelegramCommands =
       telegramCommandDescriptions.keys.toList();
 
   static bool isSupportedTelegramCommand(String command) =>
