@@ -13,7 +13,7 @@ class ImagePayloadValidator {
       dotAll: true,
     ).firstMatch(trimmed);
     final encoded = (match?.group(2) ?? trimmed)
-        .replaceAll(RegExp(r'\\s+'), '');
+        .replaceAll(RegExp(r'\s+'), '');
     if (encoded.isEmpty) {
       throw const FormatException('Image attachment is empty.');
     }
