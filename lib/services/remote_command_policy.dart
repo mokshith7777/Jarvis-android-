@@ -2,6 +2,21 @@
 class RemoteCommandPolicy {
   RemoteCommandPolicy._();
 
+  static const List<String> supportedTelegramCommands = [
+    'start', 'pair', 'status', 'pause', 'resume', 'stop',
+    'battery', 'tokens', 'approve', 'reject', 'help',
+  ];
+
+  static bool isSupportedTelegramCommand(String command) =>
+      supportedTelegramCommands.contains(
+        command.toLowerCase().trim().replaceFirst(RegExp(r'^/'), ''),
+      );
+
+  static bool isSupportedMediaMimeType(String mimeType) {
+    final value = mimeType.toLowerCase().trim();
+    return value.startsWith('image/') || value.startsWith('video/');
+  }
+
   static bool isPrivateSelfChat({
     required String chatId,
     required String chatType,
