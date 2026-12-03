@@ -11,7 +11,7 @@ void main() {
       expect(RemoteCommandPolicy.isSupportedTelegramCommand('/menu'), isFalse);
       expect(RemoteCommandPolicy.isSupportedTelegramCommand('/dashboard'), isFalse);
       expect(RemoteCommandPolicy.isSupportedTelegramCommand('/screenshot'), isFalse);
-      expect(RemoteCommandPolicy.isSupportedTelegramCommand('/model'), isFalse);
+      expect(RemoteCommandPolicy.isSupportedTelegramCommand('/model'), isTrue);
     });
 
     test('accepts only image and video attachment MIME types', () {
