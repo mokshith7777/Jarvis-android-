@@ -263,7 +263,7 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
       await telegram.sendMessage(
         chatId,
         'JARVIS private bridge is online. Send a normal message to chat with the Android agent.\n\n'
-        'Commands: /status, /start TASK, /pause, /resume, /stop, /battery, /tokens.\n'
+        'Commands: /status, /model, /start TASK, /pause, /resume, /stop, /battery, /tokens.\n'
         'Send a photo or video directly to the chat for analysis.',
         replyMarkup: {'inline_keyboard': [[{'text': 'Change AI Model', 'callback_data': 'model:open'}]]},
       );
@@ -346,8 +346,10 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
   telegram.onMedia = _telegramHandleMedia;
   telegram.onCallback = (chatId, data) async {
     if (data == 'model:open') { await _showTelegramModels(chatId); return; }
-    final pageMatch = RegExp(r'^model:page:([0-9]+) = RegExp(r'^model:select:([0-9]+)$').firstMatch(data);
-    if (match != null) await _selectTelegramModel(chatId, int.parse(match.group(1)!));
+    final pageMatch = RegExp(r'^model:page:([0-9]+)$').firstMatch(data);
+    if (pageMatch != null) { await _showTelegramModels(chatId, page: int.parse(pageMatch.group(1)!)); return; }
+    final selectMatch = RegExp(r'^model:select:([0-9]+)$').firstMatch(data);
+    if (selectMatch != null) await _selectTelegramModel(chatId, int.parse(selectMatch.group(1)!));
   };
   executor.onTaskFinished = null;
   if (settings.telegramEnabled) {
