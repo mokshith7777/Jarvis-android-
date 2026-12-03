@@ -192,8 +192,8 @@ jobs:
             case "$ABI_SUFFIX" in
               *arm64-v8a*) ABI_OFFSET=2000 ;;
               *armeabi-v7a*) ABI_OFFSET=1000 ;;
-              *x86_64*) ABI_OFFSET=3000 ;;
-              *x86*) ABI_OFFSET=4000 ;;
+              *x86_64*) ABI_OFFSET=4000 ;;
+              *x86*) ABI_OFFSET=3000 ;;
               *) echo "Unrecognized ABI APK filename: $ABI_SUFFIX" >&2; exit 1 ;;
             esac
             EXPECTED_VERSION_CODE="$PUBSPEC_CODE"
