@@ -48,8 +48,7 @@ class _TelegramMediaDescriptor {
 ///
 /// The Android app owns the bot connection and polls Telegram while its
 /// process is alive. The app's native chat remains the primary interface.
-/// Only a locally generated, short-lived pairing code or an explicitly
-/// configured allow-list can authorize a private chat.
+/// Only the paired owner identity in a direct private chat is authorized.
 class TelegramService extends ChangeNotifier {
   TelegramService._();
   static final TelegramService instance = TelegramService._();
@@ -410,42 +409,6 @@ class TelegramService extends ChangeNotifier {
     }
   }
 
-  Future<bool> editMessage(
-    String chatId,
-    int messageId,
-    String text, {
-    Map<String, dynamic>? replyMarkup,
-  }) async {
-    try {
-      final safeText = RemoteCommandPolicy.sanitizeOutboundText(
-        text,
-        secrets: [
-        _token,
-        SettingsService.instance.apiKey,
-        SettingsService.instance.homeAssistantToken,
-      ],
-      );
-      await _callApi('editMessageText', body: {
-        'chat_id': chatId,
-        'message_id': messageId,
-        'text': safeText.length > 4000
-            ? '${safeText.substring(0, 4000)}…'
-            : safeText,
-        if (replyMarkup != null) 'reply_markup': replyMarkup,
-      });
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  /// Sends a PNG/JPEG screenshot encoded as base64.
-  Future<bool> sendScreenshot(String chatId, String base64Image,
-      {String? caption}) {
-    return sendPhoto(chatId, base64Image,
-        caption: caption ?? 'JARVIS screenshot');
-  }
-
   Future<bool> sendPhoto(String chatId, dynamic photoData,
       {String? caption}) async {
     if (_token.isEmpty) return false;
@@ -524,11 +487,9 @@ class TelegramService extends ChangeNotifier {
     final document = message['document'];
     if (document is Map) {
       final mimeType = (document['mime_type'] ?? '').toString();
-      final kind = mimeType.startsWith('image/')
-          ? 'image'
-          : mimeType.startsWith('video/')
-              ? 'video'
-              : '';
+      final kind = RemoteCommandPolicy.isSupportedMediaMimeType(mimeType)
+          ? (mimeType.startsWith('image/') ? 'image' : 'video')
+          : '';
       final fileId = (document['file_id'] ?? '').toString();
       if (kind.isNotEmpty && fileId.isNotEmpty) {
         return _TelegramMediaDescriptor(
