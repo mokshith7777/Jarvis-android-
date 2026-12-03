@@ -1257,6 +1257,7 @@ HUMAN SPOKEN DELIVERY GUIDELINES:
   Future<String> completeMultimodal({
     required String prompt,
     required String base64Image,
+    String? mimeType,
     List<Map<String, dynamic>> history = const [],
   }) async {
     final settings = SettingsService.instance;
@@ -1269,15 +1270,15 @@ Analyze the provided visual image with exceptional detail and precision.
 4. Never output markdown asterisks or bullet points. Provide clean spoken English ready for voice synthesis.
 ''';
 
+    final imageDataUrl = _validatedImageDataUrl(
+      base64Image,
+      declaredMimeType: mimeType,
+    );
     final userContent = <Map<String, dynamic>>[
       {'type': 'text', 'text': prompt},
       {
         'type': 'image_url',
-        'image_url': {
-          'url': base64Image.startsWith('data:image')
-              ? base64Image
-              : 'data:image/jpeg;base64,$base64Image',
-        },
+        'image_url': {'url': imageDataUrl},
       },
     ];
 
@@ -1290,11 +1291,206 @@ Analyze the provided visual image with exceptional detail and precision.
     try {
       final reply = await _postChatCompletion(messages, settings);
       return reply.trim();
+    } on AiException {
+      rethrow;
+    } catch (error) {
+      throw AiException('Image payload or analysis failed: $error');
+    }
+  }
+
+  /// Validate the actual bytes instead of assuming every upload is JPEG.
+  /// A declared MIME type is advisory; detected file signatures take priority.
+  String _validatedImageDataUrl(
+    String input, {
+    String? declaredMimeType,
+  }) {
+    final trimmed = input.trim();
+    final dataUrlMatch = RegExp(
+      r'^data:(image/[a-zA-Z0-9.+-]+);base64,(.*) or web article for the J.A.R.V.I.S. Floating HUD.
+  /// Produces a crisp, articulate 2-3 sentence executive briefing.
+  Future<String> summarizeScreenContent(String screenText) async {
+    final settings = SettingsService.instance;
+    final systemPrompt = '''
+You are Jarvis, an elite, highly intelligent AI assistant created and built by Mokshith Reddy.
+The user is viewing an article or screen on their device and requested an executive briefing.
+1. Formulate a 2 to 3 sentence concise, insightful executive summary of the content.
+2. Address the user politely as "sir" (or by their name if introduced). Never assume the user is Mokshith Reddy.
+3. Write clean, natural English for voice synthesis (no asterisks, hashtags, or markdown bullet points).
+''';
+
+    final messages = <Map<String, dynamic>>[
+      {'role': 'system', 'content': systemPrompt},
+      {
+        'role': 'user',
+        'content': 'Please provide an executive summary of this screen content, sir:\n\n$screenText',
+      },
+    ];
+
+    try {
+      final reply = await _postChatCompletion(messages, settings);
+      return reply.trim();
     } catch (_) {
+      final lines = screenText
+          .split('\n')
+          .map((l) => l.trim())
+          .where((l) => l.length > 25)
+          .take(3)
+          .join('. ');
+      if (lines.isNotEmpty) {
+        return 'Executive briefing of the screen, sir: $lines.';
+      }
+      return 'I have reviewed the screen content, sir, but was unable to reach the neural synthesis core. The page appears to contain standard article telemetry.';
+    }
+  }
+
+  /// Shared request/response plumbing for [complete], [chat], and [completeMultimodal].
+  Future<String> _postChatCompletion(
+    List<Map<String, dynamic>> messages,
+    SettingsService settings,
+  ) async {
+    if (settings.apiKey.isEmpty && !_isLocalBackend) {
       throw const AiException(
-        'Image analysis failed. Verify that the configured model supports image input and check the AI connection.',
+        'No API key configured. Open Settings and add one first.',
       );
     }
+    if (settings.baseUrl.isEmpty) {
+      throw const AiException('No base URL configured.');
+    }
+    if (settings.model.isEmpty) {
+      throw const AiException('No model name configured.');
+    }
+
+    final base = settings.baseUrl.replaceAll(RegExp(r'/+$'), '');
+    final uri = Uri.parse('$base/chat/completions');
+
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      if (settings.apiKey.isNotEmpty) 'Authorization': 'Bearer ${settings.apiKey}',
+      // Some gateways sit behind Cloudflare-style bot protection that
+      // rejects non-browser clients by signature (HTTP 403, "error code:
+      // 1010"). Presenting a browser-like User-Agent keeps those
+      // endpoints reachable and is ignored by regular providers.
+      'User-Agent':
+          'Mozilla/5.0 (Linux; Android 14) '
+          'AppleWebKit/537.36 (KHTML, like Gecko) '
+          'Chrome/120.0.0.0 Mobile Safari/537.36',
+      if (settings.provider == 'openrouter') ...{
+        'HTTP-Referer': 'https://jarvis.local',
+        'X-Title': 'JARVIS',
+      },
+    };
+
+    final body = jsonEncode({
+      'model': settings.model,
+      'messages': messages,
+      'max_tokens': settings.maxTokens,
+      'temperature': settings.temperature,
+      'stream': false,
+    });
+
+    http.Response res;
+    try {
+      res = await _client
+          .post(uri, headers: headers, body: body)
+          .timeout(const Duration(seconds: 60));
+    } on TimeoutException {
+      throw const AiException('Request timed out after 60s.');
+    } catch (e) {
+      throw AiException('Network error: $e');
+    }
+
+    if (res.statusCode != 200) {
+      final snippet = res.body.length > 300
+          ? '${res.body.substring(0, 300)}…'
+          : res.body;
+      throw AiException(snippet, statusCode: res.statusCode);
+    }
+
+    try {
+      final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+      _requestCount++;
+      _recordUsage(decoded is Map ? decoded['usage'] : null);
+      final choices = decoded['choices'];
+      if (choices is! List || choices.isEmpty) {
+        throw const AiException('Response contained no choices.');
+      }
+      final choice = choices[0];
+      final content = choice?['message']?['content'];
+      if (content is String && content.trim().isNotEmpty) return content;
+      // Some providers return content as a list of parts.
+      if (content is List) {
+        final joined = content
+            .map((p) => p is Map ? '${p['text'] ?? ''}' : '$p')
+            .join();
+        if (joined.trim().isNotEmpty) return joined;
+      }
+      // Reasoning models can spend the entire completion budget on hidden
+      // reasoning and return empty content with finish_reason == 'length'.
+      if (choice?['finish_reason'] == 'length') {
+        throw const AiException(
+          'Model used the whole token budget before replying '
+          '(reasoning model?). Raise Max tokens in Settings.',
+        );
+      }
+      throw const AiException('Empty assistant message in response.');
+    } on AiException {
+      rethrow;
+    } catch (e) {
+      throw AiException('Failed to parse response: $e');
+    }
+  }
+}
+,
+      dotAll: true,
+    ).firstMatch(trimmed);
+    final encoded = (dataUrlMatch?.group(2) ?? trimmed)
+        .replaceAll(RegExp(r'\\s+'), '');
+    if (encoded.isEmpty) {
+      throw const AiException('Image attachment is empty.');
+    }
+
+    late final List<int> bytes;
+    try {
+      bytes = base64.decode(encoded);
+    } on FormatException {
+      throw const AiException('Image attachment is not valid Base64 data.');
+    }
+    if (bytes.length < 12) {
+      throw const AiException('Image attachment is too small to be a valid image.');
+    }
+
+    String? detectedMime;
+    if (bytes.length >= 3 &&
+        bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF) {
+      detectedMime = 'image/jpeg';
+    } else if (bytes.length >= 8 &&
+        bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E &&
+        bytes[3] == 0x47 && bytes[4] == 0x0D && bytes[5] == 0x0A &&
+        bytes[6] == 0x1A && bytes[7] == 0x0A) {
+      detectedMime = 'image/png';
+    } else if (bytes[0] == 0x52 && bytes[1] == 0x49 &&
+        bytes[2] == 0x46 && bytes[3] == 0x46 &&
+        bytes[8] == 0x57 && bytes[9] == 0x45 &&
+        bytes[10] == 0x42 && bytes[11] == 0x50) {
+      detectedMime = 'image/webp';
+    }
+
+    if (detectedMime == null) {
+      throw const AiException(
+        'Unsupported or unrecognized image format. Supported formats: JPEG, PNG and WEBP.',
+      );
+    }
+
+    final declared = (dataUrlMatch?.group(1) ?? declaredMimeType ?? '')
+        .toLowerCase()
+        .trim();
+    if (declared.isNotEmpty &&
+        !const {'image/jpeg', 'image/jpg', 'image/png', 'image/webp'}
+            .contains(declared)) {
+      throw AiException('Unsupported declared image MIME type: $declared.');
+    }
+
+    return 'data:$detectedMime;base64,$encoded';
   }
 
   /// Summarizes the current screen or web article for the J.A.R.V.I.S. Floating HUD.
