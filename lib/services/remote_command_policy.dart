@@ -2,10 +2,22 @@
 class RemoteCommandPolicy {
   RemoteCommandPolicy._();
 
-  static const List<String> supportedTelegramCommands = [
-    'start', 'pair', 'status', 'pause', 'resume', 'stop',
-    'battery', 'tokens', 'approve', 'reject', 'help',
-  ];
+  static const Map<String, String> telegramCommandDescriptions = {
+    'start': 'Start the bridge or run /start TASK',
+    'pair': 'Pair this private chat using the app code',
+    'status': 'Show agent, battery and model status',
+    'pause': 'Pause the active task',
+    'resume': 'Resume the active task',
+    'stop': 'Stop the active task',
+    'battery': 'Show battery level and charging state',
+    'tokens': 'Show provider-reported token usage',
+    'approve': 'Approve a pending action using its token',
+    'reject': 'Reject a pending action using its token',
+    'help': 'Show bridge commands',
+  };
+
+  static const List<String> supportedTelegramCommands =
+      telegramCommandDescriptions.keys.toList();
 
   static bool isSupportedTelegramCommand(String command) =>
       supportedTelegramCommands.contains(
