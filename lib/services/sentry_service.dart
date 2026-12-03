@@ -98,7 +98,7 @@ class SentryService extends ChangeNotifier {
     HapticFeedback.heavyImpact();
 
     // 1. Imposing vocal deterrence
-    const alertSpeech = 'Security movement detected. Native motion-sensor telemetry recorded. No camera was activated.';
+    const alertSpeech = 'Possible movement detected. Motion-sensor telemetry recorded. The movement source is unverified. No camera was activated.';
     unawaited(() async {
       try {
         await VoiceService.instance.speak(alertSpeech);
@@ -113,9 +113,9 @@ class SentryService extends ChangeNotifier {
     if (ownerChat.isNotEmpty) {
       final timeFormatted = DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now());
       final caption = '🚨 *J.A.R.V.I.S. SENTRY ALERT*\n'
-          '⚠️ *Unauthorized Movement Detected!*\n'
+          '⚠️ *Possible Movement Detected*\n'
           '⏱ *Timestamp*: $timeFormatted\n'
-          '🛡 *Status*: Motion-sensor telemetry logged. No camera capture.';
+          '🛡 *Status*: Motion-sensor telemetry logged. Movement source is unverified; no camera capture.';
 
       try {
         await TelegramService.instance.sendMessage(ownerChat, caption);
