@@ -886,7 +886,7 @@ You cannot directly tap the screen in this mode. If the user asks you to perform
       throw const AiException('No model name configured.');
     }
 
-    final base = settings.baseUrl.replaceAll(RegExp(r'/+
+    final base = settings.baseUrl.replaceAll(RegExp(r'/+$'), '');
     final uri = Uri.parse('$base/chat/completions');
 
     final headers = <String, String>{
@@ -1387,7 +1387,7 @@ The user is viewing an article or screen on their device and requested an execut
     };
 
     final body = jsonEncode({
-      'model': settings.model,
+      'model': requestModel,
       'messages': messages,
       'max_tokens': settings.maxTokens,
       'temperature': settings.temperature,
