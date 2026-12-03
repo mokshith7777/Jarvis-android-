@@ -69,7 +69,7 @@ Choose the AI provider, model, base URL and API key inside the Android app's AI 
 
 ## 5. Private-chat access
 
-Pairing is initiated from the Android app using a locally generated, one-time six-digit code that expires after five minutes. Only the paired owner identity in a direct private chat can issue commands. Group chats, mismatched sender/chat identities and unknown users are rejected. Keep any optional additional private-chat allow-list empty if only the owner should control the device.
+Pairing is initiated from the Android app using a locally generated, one-time six-digit code that expires after five minutes. Only the paired owner identity in a direct private chat can issue commands. Group chats, mismatched sender/chat identities and unknown users are rejected. Additional private chat IDs are not exposed or accepted.
 
 ## 6. Troubleshooting
 
