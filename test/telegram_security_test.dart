@@ -2,6 +2,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jarvis_android/services/remote_command_policy.dart';
 
 void main() {
+  group('Telegram-only bridge surface', () {
+    test('allows only the minimal bridge command names', () {
+      expect(RemoteCommandPolicy.isSupportedTelegramCommand('/status'), isTrue);
+      expect(RemoteCommandPolicy.isSupportedTelegramCommand('/battery'), isTrue);
+      expect(RemoteCommandPolicy.isSupportedTelegramCommand('/tokens'), isTrue);
+      expect(RemoteCommandPolicy.isSupportedTelegramCommand('/pair'), isTrue);
+      expect(RemoteCommandPolicy.isSupportedTelegramCommand('/menu'), isFalse);
+      expect(RemoteCommandPolicy.isSupportedTelegramCommand('/dashboard'), isFalse);
+      expect(RemoteCommandPolicy.isSupportedTelegramCommand('/screenshot'), isFalse);
+      expect(RemoteCommandPolicy.isSupportedTelegramCommand('/model'), isFalse);
+    });
+
+    test('accepts only image and video attachment MIME types', () {
+      expect(RemoteCommandPolicy.isSupportedMediaMimeType('image/jpeg'), isTrue);
+      expect(RemoteCommandPolicy.isSupportedMediaMimeType('video/mp4'), isTrue);
+      expect(RemoteCommandPolicy.isSupportedMediaMimeType('application/pdf'), isFalse);
+      expect(RemoteCommandPolicy.isSupportedMediaMimeType('text/plain'), isFalse);
+    });
+  });
   group('Telegram sender authorization', () {
     test('authorizes only the paired private owner identity', () {
       expect(
