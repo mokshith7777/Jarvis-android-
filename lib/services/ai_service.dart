@@ -638,16 +638,19 @@ class AiService {
       'requests: $_requestCount; prompt: $_promptTokenCount; completion: $_completionTokenCount; total: $_totalTokenCount (provider-reported, since app launch)';
 
   void _recordUsage(dynamic usage) {
-    _requestCount++;
     if (usage is! Map) return;
-    int readToken(String key) {
-      final value = usage[key];
-      if (value is num) return value.toInt();
-      return int.tryParse(value?.toString() ?? '') ?? 0;
+    int readToken(List<String> keys) {
+      for (final key in keys) {
+        final value = usage[key];
+        if (value is num) return value.toInt();
+        final parsed = int.tryParse(value?.toString() ?? '');
+        if (parsed != null) return parsed;
+      }
+      return 0;
     }
-    final prompt = readToken('prompt_tokens');
-    final completion = readToken('completion_tokens');
-    final reportedTotal = readToken('total_tokens');
+    final prompt = readToken(['prompt_tokens', 'input_tokens']);
+    final completion = readToken(['completion_tokens', 'output_tokens']);
+    final reportedTotal = readToken(['total_tokens']);
     _promptTokenCount += prompt;
     _completionTokenCount += completion;
     _totalTokenCount += reportedTotal > 0 ? reportedTotal : prompt + completion;
@@ -918,6 +921,7 @@ You cannot directly tap the screen in this mode. If the user asks you to perform
       return;
     }
 
+    _requestCount++;
     if (res.statusCode != 200) {
       final resBody = await res.stream.bytesToString();
       final snippet = resBody.length > 300
@@ -1395,6 +1399,7 @@ The user is viewing an article or screen on their device and requested an execut
 
     try {
       final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+      _requestCount++;
       _recordUsage(decoded is Map ? decoded['usage'] : null);
       final choices = decoded['choices'];
       if (choices is! List || choices.isEmpty) {
