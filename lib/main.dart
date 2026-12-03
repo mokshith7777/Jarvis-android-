@@ -54,9 +54,9 @@ class _TelegramModelSession {
 final Map<String, _TelegramModelSession> _telegramModelSessions = {};
 Future<void> _showTelegramModels(String chatId, {int page = 0}) async {
   try {
-    final models = await ApiModelCatalogService.instance.discover();
     var session = _telegramModelSessions[chatId];
     if (session == null || DateTime.now().difference(session.createdAt) > const Duration(minutes: 10)) {
+      final models = await ApiModelCatalogService.instance.discover();
       session = _TelegramModelSession(models);
       _telegramModelSessions[chatId] = session;
     }
