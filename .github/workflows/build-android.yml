@@ -196,10 +196,9 @@ jobs:
               *x86*) ABI_OFFSET=3000 ;;
               *) echo "Unrecognized ABI APK filename: $ABI_SUFFIX" >&2; exit 1 ;;
             esac
-            EXPECTED_VERSION_CODE="$PUBSPEC_CODE"
-            if [[ "$BUILD_MODE" == "debug" ]]; then
-              EXPECTED_VERSION_CODE="$((PUBSPEC_CODE + ABI_OFFSET))"
-            fi
+            # Flutter's --split-per-abi build adds the ABI offset to versionCode
+            # for both release and debug APKs.
+            EXPECTED_VERSION_CODE="$((PUBSPEC_CODE + ABI_OFFSET))"
             if [[ "$VERSION_CODE" != "$EXPECTED_VERSION_CODE" ]]; then
               echo "Wrong versionCode in $APK: '$VERSION_CODE'; expected '$EXPECTED_VERSION_CODE' for ABI offset $ABI_OFFSET." >&2
               exit 1
