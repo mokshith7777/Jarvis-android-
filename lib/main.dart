@@ -251,6 +251,7 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
         'JARVIS private bridge is online. Send a normal message to chat with the Android agent.\n\n'
         'Commands: /status, /start TASK, /pause, /resume, /stop, /battery, /tokens.\n'
         'Send a photo or video directly to the chat for analysis.',
+        replyMarkup: {'inline_keyboard': [[{'text': 'Change AI Model', 'callback_data': 'model:open'}]]},
       );
       return;
     }
