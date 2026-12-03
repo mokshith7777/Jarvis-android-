@@ -53,9 +53,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       c.addListener(_onAiFieldChanged);
     }
     _tokenController.addListener(_onTelegramFieldChanged);
-
-      c.addListener(_onTelegramFieldChanged);
-    }
     _settings.addListener(_onSettingsChanged);
     _telegram.addListener(_onTelegramChanged);
     PersonalityService.instance.addListener(_onServiceChanged);
