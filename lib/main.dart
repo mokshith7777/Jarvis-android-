@@ -198,7 +198,7 @@ Future<void> _telegramHandleMedia(String chatId, TelegramMedia media) async {
           SettingsService.instance.apiKey,
           SettingsService.instance.telegramToken,
         ],
-      ).replaceAll(RegExp(r'\\s+'), ' ').trim();
+      ).replaceAll(RegExp(r'\s+'), ' ').trim();
       final detail = safeError.length > 280
           ? '${safeError.substring(0, 280)}…'
           : safeError;
