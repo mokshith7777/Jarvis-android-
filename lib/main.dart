@@ -19,6 +19,7 @@ import 'services/settings_service.dart';
 import 'services/remote_command_policy.dart';
 import 'services/task_executor.dart';
 import 'services/telegram_service.dart';
+import 'services/api_model_catalog_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -207,6 +208,60 @@ Future<void> _telegramHandleMedia(String chatId, TelegramMedia media) async {
   }
 }
 
+class _TelegramModelSession {
+  _TelegramModelSession(this.models) : createdAt = DateTime.now();
+  final List<String> models;
+  final DateTime createdAt;
+  int page = 0;
+}
+final Map<String, _TelegramModelSession> _telegramModelSessions = {};
+
+Future<void> _showTelegramModels(String chatId, {int page = 0}) async {
+  final telegram = TelegramService.instance;
+  try {
+    var session = _telegramModelSessions[chatId];
+    if (session == null || DateTime.now().difference(session.createdAt) > const Duration(minutes: 10)) {
+      final models = await ApiModelCatalogService.instance.discover();
+      session = _TelegramModelSession(models);
+      _telegramModelSessions[chatId] = session;
+    }
+    const pageSize = 20;
+    final pageCount = (session.models.length / pageSize).ceil();
+    session.page = page.clamp(0, pageCount - 1).toInt();
+    final start = session.page * pageSize;
+    final end = (start + pageSize).clamp(0, session.models.length).toInt();
+    final rows = <List<Map<String, String>>>[];
+    for (var i = start; i < end; i += 2) {
+      final row = <Map<String, String>>[];
+      for (var j = i; j < (i + 2).clamp(i, end).toInt(); j++) {
+        final label = (j + 1).toString() + '. ' + session.models[j];
+        row.add({'text': label.length > 60 ? label.substring(0, 60) : label, 'callback_data': 'model:select:' + j.toString()});
+      }
+      rows.add(row);
+    }
+    final navigation = <Map<String, String>>[];
+    if (session.page > 0) navigation.add({'text': 'Previous', 'callback_data': 'model:page:' + (session.page - 1).toString()});
+    if (session.page + 1 < pageCount) navigation.add({'text': 'Next', 'callback_data': 'model:page:' + (session.page + 1).toString()});
+    if (navigation.isNotEmpty) rows.add(navigation);
+    await telegram.sendMessage(chatId, 'Available models: ' + session.models.length.toString() + '\nActive model: ' + SettingsService.instance.model + '\nPage ' + (session.page + 1).toString() + '/' + pageCount.toString() + '. Tap a model or send its number.', replyMarkup: {'inline_keyboard': rows});
+  } catch (error) {
+    await telegram.sendMessage(chatId, 'Model discovery failed: ' + error.toString().replaceAll(RegExp(r'\s+'), ' '));
+  }
+}
+
+Future<void> _selectTelegramModel(String chatId, int index) async {
+  final telegram = TelegramService.instance;
+  final session = _telegramModelSessions[chatId];
+  if (session == null || DateTime.now().difference(session.createdAt) > const Duration(minutes: 10) || index < 0 || index >= session.models.length) {
+    _telegramModelSessions.remove(chatId);
+    await telegram.sendMessage(chatId, 'Selection expired. Open Change AI Model and fetch the list again.');
+    return;
+  }
+  final selected = session.models[index];
+  await SettingsService.instance.setModel(selected);
+  _telegramModelSessions.remove(chatId);
+  await telegram.sendMessage(chatId, 'Active AI model saved: ' + selected);
+}
 void _wireTelegram(TaskExecutor executor, SettingsService settings) {
   final telegram = TelegramService.instance;
   telegram.onCommand = (chatId, text) async {
@@ -216,9 +271,19 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
       await telegram.sendMessage(
         chatId,
         'JARVIS private bridge is online. Send a normal message to chat with the Android agent.\n\n'
-        'Commands: /status, /start TASK, /pause, /resume, /stop, /battery, /tokens.\n'
+        'Commands: /status, /model, /start TASK, /pause, /resume, /stop, /battery, /tokens.\n'
         'Send a photo or video directly to the chat for analysis.',
+        replyMarkup: {'inline_keyboard': [[{'text': 'Change AI Model', 'callback_data': 'model:open'}]]},
       );
+      return;
+    }
+    if (lower == '/model' || lower == 'change ai model') {
+      await _showTelegramModels(chatId);
+      return;
+    }
+    final modelSession = _telegramModelSessions[chatId];
+    if (modelSession != null && RegExp(r'^[0-9]+$').hasMatch(command)) {
+      await _selectTelegramModel(chatId, int.parse(command) - 1);
       return;
     }
     if (lower == '/status') {
@@ -293,6 +358,13 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
     unawaited(_telegramRunCommand(chatId, command));
   };
   telegram.onMedia = _telegramHandleMedia;
+  telegram.onCallback = (chatId, data) async {
+    if (data == 'model:open') { await _showTelegramModels(chatId); return; }
+    final pageMatch = RegExp(r'^model:page:([0-9]+)$').firstMatch(data);
+    if (pageMatch != null) { await _showTelegramModels(chatId, page: int.parse(pageMatch.group(1)!)); return; }
+    final selectMatch = RegExp(r'^model:select:([0-9]+)$').firstMatch(data);
+    if (selectMatch != null) await _selectTelegramModel(chatId, int.parse(selectMatch.group(1)!));
+  };
   executor.onTaskFinished = null;
   if (settings.telegramEnabled) {
     unawaited(telegram.start().catchError((Object error) {
