@@ -199,16 +199,15 @@ class TelegramService extends ChangeNotifier {
     if (_running) return;
     await testConnection();
     try {
-      await _callApi('setMyCommands', body: {
-        'commands': RemoteCommandPolicy.supportedTelegramCommands
-            .map((command) => {
-                  'command': command,
-                  'description': RemoteCommandPolicy.telegramCommandDescriptions[command]!,
-                })
-            .toList(),
+      // Do not publish a Telegram command list: Telegram renders it as the
+      // persistent "Menu" button, which would turn this chat bridge back into
+      // a command-menu interface. Clear the default command list instead.
+      await _callApi('deleteMyCommands');
+      await _callApi('setChatMenuButton', body: {
+        'menu_button': {'type': 'default'},
       });
     } catch (_) {
-      // Bot command shortcuts are optional; keep the bridge usable if this fails.
+      // Menu cleanup is best-effort; plain text commands remain supported.
     }
 
     _running = true;
