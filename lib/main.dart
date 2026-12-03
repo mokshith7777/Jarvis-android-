@@ -279,9 +279,7 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
     unawaited(_telegramRunCommand(chatId, command));
   };
   telegram.onMedia = _telegramHandleMedia;
-  executor.onTaskFinished = (chatId, entry) {
-    unawaited(telegram.sendMessage(chatId, telegram.formatTaskResult(entry)));
-  };
+  executor.onTaskFinished = null;
   if (settings.telegramEnabled) {
     unawaited(telegram.start().catchError((Object error) {
       debugPrint('JARVIS Telegram bridge did not start. Check Settings.');
