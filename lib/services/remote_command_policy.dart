@@ -6,6 +6,7 @@ class RemoteCommandPolicy {
     'start': 'Start the bridge or run /start TASK',
     'pair': 'Pair this private chat using the app code',
     'status': 'Show agent, battery and model status',
+    'model': 'Choose the active AI model',
     'pause': 'Pause the active task',
     'resume': 'Resume the active task',
     'stop': 'Stop the active task',
