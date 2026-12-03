@@ -6,6 +6,8 @@ import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 
 import 'app.dart';
 import 'overlay/overlay_app.dart';
+import 'services/calendar_reminder_service.dart';
+import 'services/todo_service.dart';
 import 'services/local_worker_service.dart';
 import 'services/ai_service.dart';
 import 'services/system_diagnostics_service.dart';
