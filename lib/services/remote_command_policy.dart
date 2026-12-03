@@ -45,7 +45,6 @@ class RemoteCommandPolicy {
     required String chatType,
     required String senderId,
     required String ownerChatId,
-    required Iterable<String> allowedChatIds,
   }) {
     if (!isPrivateSelfChat(
       chatId: chatId,
@@ -55,8 +54,7 @@ class RemoteCommandPolicy {
       return false;
     }
 
-    return (ownerChatId.isNotEmpty && chatId == ownerChatId) ||
-        allowedChatIds.contains(chatId);
+    return ownerChatId.isNotEmpty && chatId == ownerChatId;
   }
 
   /// Returns a user-safe explanation when an operation must be initiated on
