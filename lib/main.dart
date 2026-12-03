@@ -49,22 +49,36 @@ class _TelegramModelSession {
   _TelegramModelSession(this.models) : createdAt = DateTime.now();
   final List<String> models;
   final DateTime createdAt;
+  int page = 0;
 }
 final Map<String, _TelegramModelSession> _telegramModelSessions = {};
-Future<void> _showTelegramModels(String chatId) async {
+Future<void> _showTelegramModels(String chatId, {int page = 0}) async {
   try {
     final models = await ApiModelCatalogService.instance.discover();
-    _telegramModelSessions[chatId] = _TelegramModelSession(models);
+    var session = _telegramModelSessions[chatId];
+    if (session == null || DateTime.now().difference(session.createdAt) > const Duration(minutes: 10)) {
+      session = _TelegramModelSession(models);
+      _telegramModelSessions[chatId] = session;
+    }
+    const pageSize = 20;
+    final pageCount = (session.models.length / pageSize).ceil();
+    session.page = page.clamp(0, pageCount - 1).toInt();
+    final start = session.page * pageSize;
+    final end = (start + pageSize).clamp(0, session.models.length).toInt();
     final rows = <List<Map<String, String>>>[];
-    for (var i = 0; i < models.length && i < 80; i += 2) {
+    for (var i = start; i < end; i += 2) {
       final row = <Map<String, String>>[];
-      for (var j = i; j < i + 2 && j < models.length; j++) {
-        final label = '${j + 1}. ${models[j]}';
+      for (var j = i; j < i + 2 && j < end; j++) {
+        final label = '${j + 1}. ${session.models[j]}';
         row.add({'text': label.length > 60 ? label.substring(0, 60) : label, 'callback_data': 'model:select:$j'});
       }
       rows.add(row);
     }
-    await TelegramService.instance.sendMessage(chatId, 'Models fetched: ${models.length}\nActive: ${SettingsService.instance.model}\nTap a model or send its number. Showing first 80.', replyMarkup: {'inline_keyboard': rows});
+    final nav = <Map<String, String>>[];
+    if (session.page > 0) nav.add({'text': 'Previous', 'callback_data': 'model:page:${session.page - 1}'});
+    if (session.page + 1 < pageCount) nav.add({'text': 'Next', 'callback_data': 'model:page:${session.page + 1}'});
+    if (nav.isNotEmpty) rows.add(nav);
+    await TelegramService.instance.sendMessage(chatId, 'Models fetched: ${session.models.length}\nActive: ${SettingsService.instance.model}\nPage ${session.page + 1}/$pageCount. Send the model number or tap a model.', replyMarkup: {'inline_keyboard': rows});
   } catch (error) {
     await TelegramService.instance.sendMessage(chatId, 'Model discovery failed: ${error.toString()}');
   }
@@ -332,6 +346,72 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
   telegram.onMedia = _telegramHandleMedia;
   telegram.onCallback = (chatId, data) async {
     if (data == 'model:open') { await _showTelegramModels(chatId); return; }
+    final pageMatch = RegExp(r'^model:page:([0-9]+) = RegExp(r'^model:select:([0-9]+)$').firstMatch(data);
+    if (match != null) await _selectTelegramModel(chatId, int.parse(match.group(1)!));
+  };
+  executor.onTaskFinished = null;
+  if (settings.telegramEnabled) {
+    unawaited(telegram.start().catchError((Object error) {
+      debugPrint('JARVIS Telegram bridge did not start. Check Settings.');
+    }));
+  }
+}
+
+/// Commands coming from the floating overlay bubble/panel.
+void _wireOverlayCommands(TaskExecutor executor) {
+  FlutterOverlayWindow.overlayListener.listen((event) async {
+    if (event is! String) return;
+    Map<String, dynamic> decoded;
+    try {
+      final d = jsonDecode(event);
+      if (d is! Map) return;
+      decoded = d.map((k, v) => MapEntry('$k', v));
+    } catch (_) {
+      return;
+    }
+    if (decoded['type'] != 'command') return;
+    switch (decoded['command']) {
+      case 'start':
+        final goal = decoded['goal']?.toString().trim() ?? '';
+        if (goal.isNotEmpty && !executor.isBusy) {
+          unawaited(executor.executeTask(goal));
+        }
+        break;
+      case 'pause':
+        executor.pause();
+        break;
+      case 'resume':
+        executor.resume();
+        break;
+      case 'cancel':
+        executor.cancel();
+        break;
+      case 'summarize_screen':
+        unawaited(JarvisService.instance.processCommand('summarize this screen article'));
+        break;
+      case 'jarvis_command':
+        final goal = decoded['goal']?.toString().trim() ?? '';
+        if (goal.isNotEmpty) {
+          unawaited(JarvisService.instance.processCommand(goal));
+        }
+        break;
+      case 'toggle_sentry':
+        unawaited(SentryService.instance.toggleSentry());
+        break;
+    }
+  });
+}
+
+/// Entry point for the floating overlay window (separate Flutter engine
+/// running in its own isolate). Must stay a top-level function annotated
+/// with vm:entry-point.
+@pragma('vm:entry-point')
+void overlayMain() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const OverlayApp());
+}
+).firstMatch(data);
+    if (pageMatch != null) { await _showTelegramModels(chatId, page: int.parse(pageMatch.group(1)!)); return; }
     final match = RegExp(r'^model:select:([0-9]+)$').firstMatch(data);
     if (match != null) await _selectTelegramModel(chatId, int.parse(match.group(1)!));
   };
