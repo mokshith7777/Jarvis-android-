@@ -41,6 +41,10 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/icon/genie_logo.png
-    - assets/images/
-    - assets/branding/
+    # Runtime assets only. Keep build-only launcher artwork out of the APK.
+    - assets/images/jarvis_core_cyan.png
+    - assets/images/jarvis_core_gold.png
+    - assets/images/jarvis_male_hologram.png
+    - assets/images/jarvis_male_hologram_purple.png
+    - assets/images/jarvis_male_hologram_gold.png
+    - assets/branding/JARVIS_PRO_Cinematic_Enhanced_Final.mp4
