@@ -1361,11 +1361,651 @@ The user is viewing an article or screen on their device and requested an execut
     if (settings.baseUrl.isEmpty) {
       throw const AiException('No base URL configured.');
     }
+    final requestModel = (modelOverride ?? settings.model).trim();
+    if (requestModel.isEmpty) {
+      throw const AiException('No verified vision model is available.');
+    }
+
+    final base = settings.baseUrl.replaceAll(RegExp(r'/+
+    final uri = Uri.parse('$base/chat/completions');
+
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      if (settings.apiKey.isNotEmpty) 'Authorization': 'Bearer ${settings.apiKey}',
+      // Some gateways sit behind Cloudflare-style bot protection that
+      // rejects non-browser clients by signature (HTTP 403, "error code:
+      // 1010"). Presenting a browser-like User-Agent keeps those
+      // endpoints reachable and is ignored by regular providers.
+      'User-Agent':
+          'Mozilla/5.0 (Linux; Android 14) '
+          'AppleWebKit/537.36 (KHTML, like Gecko) '
+          'Chrome/120.0.0.0 Mobile Safari/537.36',
+      if (settings.provider == 'openrouter') ...{
+        'HTTP-Referer': 'https://jarvis.local',
+        'X-Title': 'JARVIS',
+      },
+    };
+
+    final body = jsonEncode({
+      'model': settings.model,
+      'messages': messages,
+      'max_tokens': settings.maxTokens,
+      'temperature': settings.temperature,
+      'stream': false,
+    });
+
+    http.Response res;
+    try {
+      res = await _client
+          .post(uri, headers: headers, body: body)
+          .timeout(const Duration(seconds: 60));
+    } on TimeoutException {
+      throw const AiException('Request timed out after 60s.');
+    } catch (e) {
+      throw AiException('Network error: $e');
+    }
+
+    if (res.statusCode != 200) {
+      final snippet = res.body.length > 300
+          ? '${res.body.substring(0, 300)}…'
+          : res.body;
+      throw AiException(snippet, statusCode: res.statusCode);
+    }
+
+    try {
+      final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+      _requestCount++;
+      _recordUsage(decoded is Map ? decoded['usage'] : null);
+      final choices = decoded['choices'];
+      if (choices is! List || choices.isEmpty) {
+        throw const AiException('Response contained no choices.');
+      }
+      final choice = choices[0];
+      final content = choice?['message']?['content'];
+      if (content is String && content.trim().isNotEmpty) return content;
+      // Some providers return content as a list of parts.
+      if (content is List) {
+        final joined = content
+            .map((p) => p is Map ? '${p['text'] ?? ''}' : '$p')
+            .join();
+        if (joined.trim().isNotEmpty) return joined;
+      }
+      // Reasoning models can spend the entire completion budget on hidden
+      // reasoning and return empty content with finish_reason == 'length'.
+      if (choice?['finish_reason'] == 'length') {
+        throw const AiException(
+          'Model used the whole token budget before replying '
+          '(reasoning model?). Raise Max tokens in Settings.',
+        );
+      }
+      throw const AiException('Empty assistant message in response.');
+    } on AiException {
+      rethrow;
+    } catch (e) {
+      throw AiException('Failed to parse response: $e');
+    }
+  }
+}
+), '');
+    final uri = Uri.parse('$base/chat/completions');
+
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      if (settings.apiKey.isNotEmpty) 'Authorization': 'Bearer ${settings.apiKey}',
+      'User-Agent':
+          'Mozilla/5.0 (Linux; Android 14) '
+          'AppleWebKit/537.36 (KHTML, like Gecko) '
+          'Chrome/120.0.0.0 Mobile Safari/537.36',
+      if (settings.provider == 'openrouter') ...{
+        'HTTP-Referer': 'https://jarvis.local',
+        'X-Title': 'JARVIS',
+      },
+    };
+
+    final body = jsonEncode({
+      'model': settings.model,
+      'messages': messages,
+      'max_tokens': settings.maxTokens,
+      'temperature': settings.temperature,
+      'stream': true,
+    });
+
+    final request = http.Request('POST', uri)
+      ..headers.addAll(headers)
+      ..body = body;
+
+    http.StreamedResponse res;
+    try {
+      res = await _client.send(request).timeout(const Duration(seconds: 45));
+    } catch (_) {
+      // If streaming connection fails, seamlessly fallback to non-streaming
+      final fallback = await chat(message: message, history: history);
+      yield fallback;
+      return;
+    }
+
+    _requestCount++;
+    if (res.statusCode != 200) {
+      final resBody = await res.stream.bytesToString();
+      final snippet = resBody.length > 300
+          ? '${resBody.substring(0, 300)}…'
+          : resBody;
+      throw AiException(snippet, statusCode: res.statusCode);
+    }
+
+    String buffer = '';
+    final streamedAnswer = StringBuffer();
+    await for (final chunk in res.stream.transform(utf8.decoder)) {
+      buffer += chunk;
+      while (buffer.contains('\n')) {
+        final newlineIndex = buffer.indexOf('\n');
+        final line = buffer.substring(0, newlineIndex).trim();
+        buffer = buffer.substring(newlineIndex + 1);
+
+        if (line.isEmpty || line.startsWith(':')) continue;
+        if (line.startsWith('data:')) {
+          final data = line.substring(5).trim();
+          if (data == '[DONE]') {
+            final answer = streamedAnswer.toString();
+            if (answer.isNotEmpty) unawaited(LocalIndexService.instance.indexDocument(source: 'conversation', packageName: 'jarvis', content: 'JARVIS: ' + answer));
+            return;
+          }
+          try {
+            final json = jsonDecode(data);
+            if (json is Map && json['usage'] is Map) {
+              _recordUsage(json['usage']);
+            }
+            final choices = json['choices'] as List?;
+            if (choices != null && choices.isNotEmpty) {
+              final firstChoice = choices[0];
+              final delta = firstChoice['delta'];
+              if (delta != null && delta['content'] != null) {
+                final content = delta['content'].toString();
+                if (content.isNotEmpty) {
+                  streamedAnswer.write(content);
+                  yield content;
+                }
+              }
+            }
+          } catch (_) {
+            // Ignore partial SSE fragments
+          }
+        }
+      }
+    }
+    final answer = streamedAnswer.toString();
+    if (answer.isNotEmpty) unawaited(LocalIndexService.instance.indexDocument(source: 'conversation', packageName: 'jarvis', content: 'JARVIS: ' + answer));
+  }
+
+  /// Evaluates and classifies a user command in JARVIS mode.
+  Future<JarvisIntent> interpretJarvisCommand({
+    required String speech,
+    List<Map<String, String>> history = const [],
+  }) async {
+    final settings = SettingsService.instance;
+    final hermes = HermesEvolutionService.instance.buildHermesSystemContext();
+    final persona = PersonalityService.instance.buildPersonaPrompt(speech);
+    final memory = ConversationalMemoryService.instance.buildMemoryContext();
+
+    final systemPrompt = '''
+$hermes
+
+$persona
+
+${memory.isNotEmpty ? '$memory\n' : ''}
+AVAILABLE PROTOCOLS & TOOLS:
+- "routine": Morning & Evening routines ("morning" for good morning briefing, "evening" for night routine).
+- "finance": Stocks and cryptocurrency price tracking (e.g. Bitcoin, Ethereum, Solana, stock market).
+- "sports": Sports scores, match schedules, results (Football, Cricket, Basketball/NBA).
+- "todo": To-do list & task tracking (add task, view tasks, complete task).
+- "notes": Note-taking and searchable personal knowledge base (take note, search notes).
+- "calendar": Calendar schedule, meetings, and reminders (schedule, reschedule, reminders).
+- "email": Email triage, summarization, and drafting replies.
+- "message": Message drafting and sending for WhatsApp, SMS, and Email.
+- "vision": Jarvis Eye optical perception (inspect physical objects, documents, circuit boards, receipts, error codes).
+- "multistep": Multi-step agentic task planning ("plan my trip and book it").
+- "smart_home": Home Assistant / IoT smart devices (turn on/off/dim lights, triggers scenes).
+- "commute": Real-time traffic warnings, travel duration, departure time alerts.
+- "macro": Autonomous macro recorder for recording and replaying user interaction sequences across apps.
+- "news": Fetch live real-time breaking news headlines from verified news feeds.
+- "workflow": Hermes self-evolving device routines: "study", "night", "work", "cinema", "sentry" (Sentry Mode and Sentry Protocol are identical; tool_arg: "sentry_arm" or "sentry_disarm").
+- "web_search": Search the live internet for current facts, information, web records, real-time events, people, and queries.
+- "weather": Fetch live real-time weather and temperature for a city or region.
+- "battery": Check device battery level, percentage, and charging state.
+- "datetime": Check current local date, time, and day.
+- "torch": Turn the device flashlight on or off ("on" / "off").
+- "air_gestures": Control phone in mid-air via optical proximity sensor (skip songs, pause, screenshot).
+- "charging_telemetry": Real-time Arc Reactor battery wattage, voltage, temperature, and charging HUD.
+- "polyglot_diplomat": Live two-way voice translation between languages.
+- "code_black": Deceptive security lockout screen simulating critical hardware/kernel panic.
+- "floating_copilot": Universal floating Arc Reactor bubble assistant with on-screen context triage.
+- "airspace_radar": Live overhead aircraft and ISS satellite orbital radar tracking.
+- "multi_task_dump": Deconstruct chaotic multi-sentence stream-of-consciousness dump into parallel tasks.
+- "optical_solver": Real-time camera HUD solver for math equations, screen error stack traces, split bills.
+- "network_audit": Wi-Fi subnet security scanner, device ARP discovery, and open port auditor.
+- "system": Hardware controls: volume_up, volume_down, mute, unmute, brightness_up, brightness_down, screenshot, home, back.
+- "action": Full on-device UI automation (e.g. install apps, open apps, play video on YouTube, change app settings).
+- "chat": Conversational questions, greetings, jokes, math, ideas, or advice.
+
+Analyze the user's voice command:
+"$speech"
+
+Respond with ONLY a single JSON object:
+{
+  "type": "routine" | "finance" | "sports" | "todo" | "notes" | "calendar" | "email" | "message" | "vision" | "multistep" | "smart_home" | "commute" | "macro" | "news" | "workflow" | "web_search" | "weather" | "battery" | "datetime" | "torch" | "air_gestures" | "charging_telemetry" | "polyglot_diplomat" | "code_black" | "floating_copilot" | "airspace_radar" | "multi_task_dump" | "optical_solver" | "network_audit" | "system" | "action" | "chat",
+  "tool_arg": "<topic, query, city, 'on'|'off', system command, or action goal>",
+  "spoken": "<Polite, articulate verbal acknowledgment in your chosen persona style to speak aloud immediately. If type is 'chat', provide the complete direct answer here>"
+}
+''';
+
+    final messages = <Map<String, String>>[
+      if (settings.useSystemPrompt)
+        {'role': 'system', 'content': systemPrompt},
+      ...history,
+      {
+        'role': 'user',
+        'content': settings.useSystemPrompt
+            ? speech
+            : '$systemPrompt\n\n$speech',
+      },
+    ];
+
+    try {
+      final raw = await _postChatCompletion(messages, settings);
+      final clean = raw.trim();
+      final start = clean.indexOf('{');
+      final end = clean.lastIndexOf('}');
+      if (start != -1 && end != -1 && end >= start) {
+        final decoded = jsonDecode(clean.substring(start, end + 1));
+        if (decoded is Map) {
+          final typeStr = decoded['type']?.toString().toLowerCase() ?? 'chat';
+          final spoken =
+              decoded['spoken']?.toString() ?? 'At your service, sir.';
+          final toolArg = decoded['tool_arg']?.toString();
+
+          JarvisIntentType type;
+          switch (typeStr) {
+            case 'routine':
+              type = JarvisIntentType.routine;
+              break;
+            case 'finance':
+            case 'crypto':
+            case 'stock':
+              type = JarvisIntentType.finance;
+              break;
+            case 'sports':
+              type = JarvisIntentType.sports;
+              break;
+            case 'todo':
+            case 'task':
+              type = JarvisIntentType.todo;
+              break;
+            case 'notes':
+            case 'note':
+            case 'knowledge':
+              type = JarvisIntentType.notes;
+              break;
+            case 'calendar':
+            case 'reminder':
+            case 'schedule':
+              type = JarvisIntentType.calendar;
+              break;
+            case 'email':
+              type = JarvisIntentType.email;
+              break;
+            case 'message':
+            case 'sms':
+            case 'whatsapp':
+              type = JarvisIntentType.message;
+              break;
+            case 'vision':
+            case 'screen':
+              type = JarvisIntentType.vision;
+              break;
+            case 'multistep':
+            case 'plan':
+              type = JarvisIntentType.multistep;
+              break;
+            case 'smart_home':
+            case 'smarthome':
+            case 'iot':
+              type = JarvisIntentType.smartHome;
+              break;
+            case 'commute':
+            case 'traffic':
+              type = JarvisIntentType.commute;
+              break;
+            case 'macro':
+            case 'record':
+              type = JarvisIntentType.macro;
+              break;
+            case 'news':
+            case 'breaking_news':
+              type = JarvisIntentType.news;
+              break;
+            case 'workflow':
+            case 'mode':
+            case 'protocol':
+              type = JarvisIntentType.workflow;
+              break;
+            case 'web_search':
+            case 'search':
+              type = JarvisIntentType.webSearch;
+              break;
+            case 'weather':
+              type = JarvisIntentType.weather;
+              break;
+            case 'battery':
+              type = JarvisIntentType.battery;
+              break;
+            case 'datetime':
+            case 'time':
+              type = JarvisIntentType.datetime;
+              break;
+            case 'torch':
+            case 'flashlight':
+              type = JarvisIntentType.torch;
+              break;
+            case 'air_gestures':
+            case 'air_gesture':
+              type = JarvisIntentType.airGestures;
+              break;
+            case 'charging_telemetry':
+            case 'arc_reactor':
+              type = JarvisIntentType.chargingTelemetry;
+              break;
+            case 'polyglot_diplomat':
+            case 'translator':
+            case 'polyglot':
+              type = JarvisIntentType.polyglotDiplomat;
+              break;
+            case 'code_black':
+            case 'lockout':
+              type = JarvisIntentType.codeBlack;
+              break;
+            case 'floating_copilot':
+            case 'copilot':
+              type = JarvisIntentType.floatingCopilot;
+              break;
+            case 'airspace_radar':
+            case 'airspace':
+            case 'radar':
+              type = JarvisIntentType.airspaceRadar;
+              break;
+            case 'multi_task_dump':
+            case 'brain_dump':
+            case 'decouple':
+              type = JarvisIntentType.multiTaskDump;
+              break;
+            case 'optical_solver':
+            case 'solver':
+              type = JarvisIntentType.opticalSolver;
+              break;
+            case 'network_audit':
+            case 'network':
+            case 'wifi_scan':
+              type = JarvisIntentType.networkAudit;
+              break;
+            case 'action':
+              type = JarvisIntentType.action;
+              break;
+            case 'system':
+              type = JarvisIntentType.system;
+              break;
+            default:
+              type = JarvisIntentType.chat;
+          }
+
+          return JarvisIntent(
+            type: type,
+            spoken: spoken,
+            actionGoal: type == JarvisIntentType.action ? (toolArg ?? speech) : null,
+            systemCommand: type == JarvisIntentType.system ? toolArg : null,
+            toolArg: toolArg,
+          );
+        }
+      }
+    } catch (_) {}
+
+    return JarvisIntent.fallback(speech);
+  }
+
+  /// Synthesizes a polished Jarvis voice response given the user's question
+  /// and the live data returned by a tool (web search, weather, battery, etc.).
+  Future<String> answerWithToolResult({
+    required String userQuestion,
+    required String toolResult,
+    List<Map<String, String>> history = const [],
+  }) async {
+    final settings = SettingsService.instance;
+    final systemPrompt = '''
+You are Jarvis, an elite, highly intelligent personal AI companion created and built by Mokshith Reddy.
+The user asked: "$userQuestion"
+Retrieved real-time information:
+"$toolResult"
+
+HUMAN SPOKEN DELIVERY GUIDELINES:
+1. NATURAL HUMAN CONVERSATION (NOT A DUMB ROBOT):
+   - Deliver the answer like a trusted human advisor and loyal British companion talking directly to the user.
+   - NEVER repeat formulaic openers like "Here is what I found for you, sir:" or "Here are today's headlines, sir:". VARY your entry phrasing naturally.
+   - BAN AI CLICHES: Never say "According to the retrieved information", "As an AI", "Certainly, I can help you with that", or "At your service sir, what would you like me to do".
+2. DYNAMIC TONE SHIFTING:
+   - For educational or technical concepts (e.g. "what is machine learning"): Explain intuitively using everyday analogies and conversational words ("Well, essentially...", "Think of it like...", "To put it simply, sir...").
+   - For live news: Speak with journalistic flair, highlighting what actually matters most.
+   - For general queries: Be warm, lively, and articulate.
+3. CONVERSATIONAL CLOSINGS:
+   - Vary how you conclude. You can naturally suggest a thoughtful contextual next step (e.g. "Curious if you would like me to unpack that second headline?", "Shall we explore how neural networks tie into that, sir?", "Let me know if you would like more detail."), or let a crisp answer stand on its own.
+4. VOICE SYNTHESIS RULES:
+   - Address the user respectfully as "sir" (or by their name if introduced). Creator is always Mokshith Reddy.
+   - Always write your name as "Jarvis" (never use dots or spell it out).
+   - Write ONLY clean spoken prose designed for voice synthesis (NO markdown asterisks, hashtags, bullet points, numbers, or brackets).
+''';
+
+    final messages = <Map<String, String>>[
+      {'role': 'system', 'content': systemPrompt},
+      ...history,
+      {'role': 'user', 'content': 'Please answer based on the retrieved information.'},
+    ];
+
+    try {
+      final raw = await _postChatCompletion(messages, settings);
+      return raw.trim();
+    } catch (_) {
+      return toolResult;
+    }
+  }
+
+  /// Multimodal vision completion using standard OpenAI / OpenRouter / Ollama format.
+  /// Used by "Jarvis Eye" to inspect physical objects, circuits, documents, and receipts.
+  Future<String> completeMultimodal({
+    required String prompt,
+    required String base64Image,
+    String? mimeType,
+    List<Map<String, dynamic>> history = const [],
+  }) async {
+    final settings = SettingsService.instance;
+    final systemPrompt = '''
+You are Jarvis, an elite, highly intelligent AI assistant created and built by Mokshith Reddy, with advanced optical perception ("Jarvis Eye").
+Analyze the provided visual image with exceptional detail and precision.
+1. Identify physical objects, devices, circuits, documents, receipts, warning lights, text, or errors.
+2. Formulate your findings into 2 to 3 articulate, courteous sentences in the style of a British butler and brilliant tech advisor.
+3. Address the user politely as "sir" (or by their name if introduced). Never assume every user is Mokshith Reddy; Mokshith Reddy is your creator.
+4. Never output markdown asterisks or bullet points. Provide clean spoken English ready for voice synthesis.
+''';
+
+    final imageDataUrl = ImagePayloadValidator.toDataUrl(
+      base64Image,
+      declaredMimeType: mimeType,
+    );
+    final userContent = <Map<String, dynamic>>[
+      {'type': 'text', 'text': prompt},
+      {
+        'type': 'image_url',
+        'image_url': {'url': imageDataUrl},
+      },
+    ];
+
+    final messages = <Map<String, dynamic>>[
+      {'role': 'system', 'content': systemPrompt},
+      ...history,
+      {'role': 'user', 'content': userContent},
+    ];
+
+    try {
+      final visionModels = await VisionModelRegistry.instance.discover(
+        baseUrl: settings.baseUrl,
+        apiKey: settings.apiKey,
+        preferredModel: settings.model,
+      );
+      final reply = await _postChatCompletion(
+        messages,
+        settings,
+        modelOverride: visionModels.first.id,
+      );
+      return reply.trim();
+    } on AiException {
+      rethrow;
+    } catch (error) {
+      throw AiException('Image payload or analysis failed: $error');
+    }
+  }
+
+  /// Summarizes the current screen or web article for the J.A.R.V.I.S. Floating HUD.
+  /// Produces a crisp, articulate 2-3 sentence executive briefing.
+  Future<String> summarizeScreenContent(String screenText) async {
+    final settings = SettingsService.instance;
+    final systemPrompt = '''
+You are Jarvis, an elite, highly intelligent AI assistant created and built by Mokshith Reddy.
+The user is viewing an article or screen on their device and requested an executive briefing.
+1. Formulate a 2 to 3 sentence concise, insightful executive summary of the content.
+2. Address the user politely as "sir" (or by their name if introduced). Never assume the user is Mokshith Reddy.
+3. Write clean, natural English for voice synthesis (no asterisks, hashtags, or markdown bullet points).
+''';
+
+    final messages = <Map<String, dynamic>>[
+      {'role': 'system', 'content': systemPrompt},
+      {
+        'role': 'user',
+        'content': 'Please provide an executive summary of this screen content, sir:\n\n$screenText',
+      },
+    ];
+
+    try {
+      final reply = await _postChatCompletion(messages, settings);
+      return reply.trim();
+    } catch (_) {
+      final lines = screenText
+          .split('\n')
+          .map((l) => l.trim())
+          .where((l) => l.length > 25)
+          .take(3)
+          .join('. ');
+      if (lines.isNotEmpty) {
+        return 'Executive briefing of the screen, sir: $lines.';
+      }
+      return 'I have reviewed the screen content, sir, but was unable to reach the neural synthesis core. The page appears to contain standard article telemetry.';
+    }
+  }
+
+  /// Shared request/response plumbing for [complete], [chat], and [completeMultimodal].
+  Future<String> _postChatCompletion(
+    List<Map<String, dynamic>> messages,
+    SettingsService settings, {
+    String? modelOverride,
+  }) async {
+    if (settings.apiKey.isEmpty && !_isLocalBackend) {
+      throw const AiException(
+        'No API key configured. Open Settings and add one first.',
+      );
+    }
+    if (settings.baseUrl.isEmpty) {
+      throw const AiException('No base URL configured.');
+    }
     if (settings.model.isEmpty) {
       throw const AiException('No model name configured.');
     }
 
     final base = settings.baseUrl.replaceAll(RegExp(r'/+$'), '');
+    final uri = Uri.parse('$base/chat/completions');
+
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      if (settings.apiKey.isNotEmpty) 'Authorization': 'Bearer ${settings.apiKey}',
+      // Some gateways sit behind Cloudflare-style bot protection that
+      // rejects non-browser clients by signature (HTTP 403, "error code:
+      // 1010"). Presenting a browser-like User-Agent keeps those
+      // endpoints reachable and is ignored by regular providers.
+      'User-Agent':
+          'Mozilla/5.0 (Linux; Android 14) '
+          'AppleWebKit/537.36 (KHTML, like Gecko) '
+          'Chrome/120.0.0.0 Mobile Safari/537.36',
+      if (settings.provider == 'openrouter') ...{
+        'HTTP-Referer': 'https://jarvis.local',
+        'X-Title': 'JARVIS',
+      },
+    };
+
+    final body = jsonEncode({
+      'model': settings.model,
+      'messages': messages,
+      'max_tokens': settings.maxTokens,
+      'temperature': settings.temperature,
+      'stream': false,
+    });
+
+    http.Response res;
+    try {
+      res = await _client
+          .post(uri, headers: headers, body: body)
+          .timeout(const Duration(seconds: 60));
+    } on TimeoutException {
+      throw const AiException('Request timed out after 60s.');
+    } catch (e) {
+      throw AiException('Network error: $e');
+    }
+
+    if (res.statusCode != 200) {
+      final snippet = res.body.length > 300
+          ? '${res.body.substring(0, 300)}…'
+          : res.body;
+      throw AiException(snippet, statusCode: res.statusCode);
+    }
+
+    try {
+      final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+      _requestCount++;
+      _recordUsage(decoded is Map ? decoded['usage'] : null);
+      final choices = decoded['choices'];
+      if (choices is! List || choices.isEmpty) {
+        throw const AiException('Response contained no choices.');
+      }
+      final choice = choices[0];
+      final content = choice?['message']?['content'];
+      if (content is String && content.trim().isNotEmpty) return content;
+      // Some providers return content as a list of parts.
+      if (content is List) {
+        final joined = content
+            .map((p) => p is Map ? '${p['text'] ?? ''}' : '$p')
+            .join();
+        if (joined.trim().isNotEmpty) return joined;
+      }
+      // Reasoning models can spend the entire completion budget on hidden
+      // reasoning and return empty content with finish_reason == 'length'.
+      if (choice?['finish_reason'] == 'length') {
+        throw const AiException(
+          'Model used the whole token budget before replying '
+          '(reasoning model?). Raise Max tokens in Settings.',
+        );
+      }
+      throw const AiException('Empty assistant message in response.');
+    } on AiException {
+      rethrow;
+    } catch (e) {
+      throw AiException('Failed to parse response: $e');
+    }
+  }
+}
+), '');
     final uri = Uri.parse('$base/chat/completions');
 
     final headers = <String, String>{
