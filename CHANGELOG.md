@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.3.2+332 — Telegram bridge privacy and release hardening (2026-12-03)
+
+- Blocked remote microphone aliases and camera/optical command aliases at the policy layer, with additional remote-mode guards around microphone startup and camera capture paths.
+- Bound Telegram high-risk approval and rejection callbacks to unique, single-use, expiring per-action tokens; stale buttons cannot approve a later action.
+- Added regression coverage for sensor-command aliases, mixed status/action requests, and approval-token matching.
+- CI release publication now requires the APK signing certificate SHA-256 fingerprint to match `JARVIS_RELEASE_CERT_SHA256`; debug and unverified signed artifacts remain test-only.
+- Bumped the development source version to 3.3.2+332. No public release has been published for this version.
+
 ## 2026-12-03 — Expand Telegram into the JARVIS PRO remote control center
 
 - Added Telegram inline keyboards and callback-query support for navigable subsystem menus.

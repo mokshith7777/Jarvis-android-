@@ -830,8 +830,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 12),
           GlassTextField(
             controller: _chatsController,
-            labelText: 'Allowed Chat IDs',
-            hintText: 'Optional comma-separated numeric chat IDs',
+            labelText: 'Allowed Private Chat IDs',
+            hintText: 'Optional comma-separated private chat IDs only',
             prefixIcon: const Icon(Icons.group_outlined, size: 20),
           ),
           const SizedBox(height: 14),
@@ -1041,7 +1041,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                         ),
                         Text(
-                          'Generate a one-time code here, then send /pair CODE to your bot in a private Telegram chat. Extra chat IDs can be added above.',
+                          'Generate a one-time code here, then send /pair CODE to your bot in a private Telegram chat. Extra private chat IDs can be added above; groups are not authorized.',
                           style: TextStyle(
                             fontSize: 11,
                             color: Theme.of(context).colorScheme.onSurfaceVariant,

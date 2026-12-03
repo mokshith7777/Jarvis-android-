@@ -245,8 +245,8 @@ class SettingsService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Chat ids explicitly allowed to control the device. An empty list does
-  /// not authorize anyone; pair an owner or add an allowed chat ID yourself.
+  /// Private chat IDs explicitly allowed to control the device. Group chats
+  /// are never authorized; pair an owner or add a private chat ID.
   List<String> get telegramAllowedChats =>
       _prefs?.getStringList('telegram_allowed_chats') ?? const [];
   Future<void> setTelegramAllowedChats(List<String> value) async {

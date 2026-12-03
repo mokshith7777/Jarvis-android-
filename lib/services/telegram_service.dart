@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import '../models/task_history_entry.dart';
 import 'settings_service.dart';
+import 'remote_command_policy.dart';
 
 /// Optional Telegram transport for the JARVIS Android app.
 ///
@@ -253,15 +254,23 @@ class TelegramService extends ChangeNotifier {
       final message = callback['message'];
       final chat = message is Map ? message['chat'] : null;
       final chatId = chat is Map ? '${chat['id']}' : '';
+      final chatType = chat is Map ? (chat['type'] ?? '').toString() : '';
+      final sender = callback['from'];
+      final senderId = sender is Map ? '${sender['id']}' : '';
       final settings = SettingsService.instance;
-      final authorized = chatId.isNotEmpty &&
-          ((settings.telegramOwnerChatId.isNotEmpty &&
-                  chatId == settings.telegramOwnerChatId) ||
-              settings.telegramAllowedChats.contains(chatId));
+      final authorized = RemoteCommandPolicy.isAuthorizedPrivateSender(
+        chatId: chatId,
+        chatType: chatType,
+        senderId: senderId,
+        ownerChatId: settings.telegramOwnerChatId,
+        allowedChatIds: settings.telegramAllowedChats,
+      );
       if (authorized && onCallback != null) {
         await onCallback!(chatId, data, callbackId);
       } else if (callbackId.isNotEmpty) {
-        await answerCallbackQuery(callbackId, text: 'This chat is not authorized.');
+        // Acknowledge silently so unauthorized chats learn nothing about
+        // pairing or bridge ownership.
+        await answerCallbackQuery(callbackId);
       }
       if (updateId is int) {
         await SettingsService.instance.setTelegramUpdateOffset(updateId + 1);
@@ -280,6 +289,8 @@ class TelegramService extends ChangeNotifier {
     final chat = message['chat'];
     final chatId = chat is Map ? '${chat['id']}' : '';
     final chatType = chat is Map ? (chat['type'] ?? '').toString() : '';
+    final sender = message['from'];
+    final senderId = sender is Map ? '${sender['id']}' : '';
     final text = message['text'];
     if (chatId.isEmpty || text is! String || text.trim().isEmpty) {
       if (updateId is int) {
@@ -296,7 +307,12 @@ class TelegramService extends ChangeNotifier {
 
     // Pairing is accepted only in a direct/private chat and only when a code
     // was generated locally in the Android app.
-    if (pairMatch != null && chatType == 'private') {
+    if (pairMatch != null &&
+        RemoteCommandPolicy.isPrivateSelfChat(
+          chatId: chatId,
+          chatType: chatType,
+          senderId: senderId,
+        )) {
       if (_consumePairingCode(pairMatch.group(1)!)) {
         await SettingsService.instance.setTelegramOwnerChatId(chatId);
         await sendMessage(
@@ -312,26 +328,19 @@ class TelegramService extends ChangeNotifier {
       }
     } else {
       final settings = SettingsService.instance;
-      final isAuthorized =
-          (settings.telegramOwnerChatId.isNotEmpty &&
-              chatId == settings.telegramOwnerChatId) ||
-          settings.telegramAllowedChats.contains(chatId);
+      final isAuthorized = RemoteCommandPolicy.isAuthorizedPrivateSender(
+        chatId: chatId,
+        chatType: chatType,
+        senderId: senderId,
+        ownerChatId: settings.telegramOwnerChatId,
+        allowedChatIds: settings.telegramAllowedChats,
+      );
 
-      if (!isAuthorized) {
-        if (command == '/start' || command == '/help') {
-          await sendMessage(
-            chatId,
-            'JARVIS is not paired with this chat yet. Open the JARVIS Android '
-            'app → Settings → Telegram Remote Bridge → Generate pairing code, '
-            'then send /pair 123456 here. Pairing codes expire in five minutes.',
-          );
-        }
-      } else if (chatType != 'private' &&
-          !settings.telegramAllowedChats.contains(chatId)) {
-        await sendMessage(chatId, 'For security, use the paired private chat.');
-      } else if (onCommand != null) {
+      // Unknown users, group chats and mismatched sender/chat identities are
+      // deliberately ignored without disclosing pairing or bot information.
+      if (isAuthorized && onCommand != null) {
         await onCommand!(chatId, command);
-      } else {
+      } else if (isAuthorized) {
         await sendMessage(chatId, 'JARVIS command handler is not ready.');
       }
     }
@@ -349,7 +358,18 @@ class TelegramService extends ChangeNotifier {
     if (value.contains('api.telegram.org/bot')) {
       return 'Telegram request failed. Check the token and network connection.';
     }
-    return value.replaceAll(RegExp(r'bot[0-9]+:[A-Za-z0-9_-]+'), 'bot[REDACTED]');
+    final sanitized = value.replaceAll(
+      RegExp(r'bot[0-9]+:[A-Za-z0-9_-]+'),
+      'bot[REDACTED]',
+    );
+    return RemoteCommandPolicy.sanitizeOutboundText(
+      sanitized,
+      secrets: [
+        _token,
+        SettingsService.instance.apiKey,
+        SettingsService.instance.homeAssistantToken,
+      ],
+    );
   }
 
   // ------------------------------------------------------------------
@@ -364,9 +384,19 @@ class TelegramService extends ChangeNotifier {
   }) async {
     if (_token.isEmpty) return false;
     try {
+      final safeText = RemoteCommandPolicy.sanitizeOutboundText(
+        text,
+        secrets: [
+        _token,
+        SettingsService.instance.apiKey,
+        SettingsService.instance.homeAssistantToken,
+      ],
+      );
       await _callApi('sendMessage', body: {
         'chat_id': chatId,
-        'text': text.length > 4000 ? '${text.substring(0, 4000)}…' : text,
+        'text': safeText.length > 4000
+            ? '${safeText.substring(0, 4000)}…'
+            : safeText,
         if (replyMarkup != null) 'reply_markup': replyMarkup,
         if (parseMode != null) 'parse_mode': parseMode,
       });
@@ -398,10 +428,20 @@ class TelegramService extends ChangeNotifier {
     Map<String, dynamic>? replyMarkup,
   }) async {
     try {
+      final safeText = RemoteCommandPolicy.sanitizeOutboundText(
+        text,
+        secrets: [
+        _token,
+        SettingsService.instance.apiKey,
+        SettingsService.instance.homeAssistantToken,
+      ],
+      );
       await _callApi('editMessageText', body: {
         'chat_id': chatId,
         'message_id': messageId,
-        'text': text.length > 4000 ? '${text.substring(0, 4000)}…' : text,
+        'text': safeText.length > 4000
+            ? '${safeText.substring(0, 4000)}…'
+            : safeText,
         if (replyMarkup != null) 'reply_markup': replyMarkup,
       });
       return true;
@@ -428,7 +468,14 @@ class TelegramService extends ChangeNotifier {
 
       final request = http.MultipartRequest('POST', _apiUri('sendPhoto'))
         ..fields['chat_id'] = chatId
-        ..fields['caption'] = caption ?? 'JARVIS screenshot'
+        ..fields['caption'] = RemoteCommandPolicy.sanitizeOutboundText(
+          caption ?? 'JARVIS screenshot',
+          secrets: [
+        _token,
+        SettingsService.instance.apiKey,
+        SettingsService.instance.homeAssistantToken,
+      ],
+        )
         ..files.add(http.MultipartFile.fromBytes(
           'photo',
           bytes,

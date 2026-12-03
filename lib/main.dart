@@ -131,13 +131,13 @@ Future<void> _telegramShowMenu(String chatId, String section) async {
       break;
     case 'voice':
       title = '🎙 VOICE & SPEECH\n'
-          'Voice recognition and microphone capture remain controlled by Android permissions and the local app. Telegram cannot silently turn on the microphone.\n'
+          'Microphone capture and listening start/stop controls are device-only. Telegram can show status and configure voice output.\n'
           'Voice profile: ${settings.jarvisVoice}\n'
           'Neural voice: ${settings.useNeuralVoice ? 'Enabled' : 'Disabled'}\n'
           'Voice feedback: ${settings.voiceFeedback ? 'Enabled' : 'Disabled'}\n'
           'Always-on: ${settings.jarvisAlwaysOn ? 'Enabled' : 'Disabled'}';
       rows = [
-        [['Voice status', 'run:voice_status'], ['Stop voice listening', 'run:voice_stop']],
+        [['Voice status', 'run:voice_status']],
         [['Paul', 'voice:paul'], ['Friday', 'voice:friday'], ['Stark', 'voice:stark']],
         [['Kip', 'voice:kip'], ['Cortana', 'voice:cortana']],
         [['Toggle voice feedback', 'toggle:voice_feedback'], ['Toggle neural voice', 'toggle:neural_voice']],
@@ -313,7 +313,7 @@ Future<void> _telegramShowMenu(String chatId, String section) async {
       rows = [
         [['Network audit', 'run:network_audit'], ['Security status', 'run:security_status']],
         [['Arm Sentry', 'run:sentry_arm'], ['Disarm Sentry', 'run:sentry_disarm']],
-        [['Sound radar status', 'run:sound_radar'], ['Airspace radar status', 'run:airspace_radar']],
+        [['Sound radar (device-only)', 'run:sound_radar'], ['Airspace radar status', 'run:airspace_radar']],
         [['Permission audit', 'menu:permissions']],
         [['🏠 Main menu', 'menu:home']],
       ];
@@ -399,12 +399,17 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
   await telegram.sendMessage(chatId, '⏳ JARVIS is processing: $command');
   final previousId = executor.historyEntries.isEmpty ? null : executor.historyEntries.first.id;
   final result = await JarvisService.instance.processRemoteCommand(command, telegramChatId: chatId);
-  if (JarvisService.instance.hasPendingRemoteActionFor(chatId)) {
+  final approvalToken =
+      JarvisService.instance.pendingRemoteActionApprovalTokenFor(chatId);
+  if (approvalToken != null) {
     await telegram.sendMessage(
       chatId,
       '$result\n\nThis action requires your explicit approval. This request expires in two minutes.',
       replyMarkup: _tgKeyboard([
-        [['✅ Approve this exact action', 'approve:risky'], ['❌ Reject', 'reject:risky']],
+        [
+          ['✅ Approve this exact action', 'approve:$approvalToken'],
+          ['❌ Reject', 'reject:$approvalToken'],
+        ],
       ]),
     );
     return;
@@ -417,10 +422,17 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
   }
 }
 
-Future<void> _telegramApprovePendingAction(String chatId) async {
+Future<void> _telegramApprovePendingAction(
+  String chatId,
+  String approvalToken,
+) async {
   final telegram = TelegramService.instance;
-  final result = await JarvisService.instance.approvePendingRemoteAction(chatId);
+  final result = await JarvisService.instance.approvePendingRemoteAction(
+    chatId,
+    approvalToken,
+  );
   await telegram.sendMessage(chatId, result);
+  if (result.startsWith('The approval request is missing')) return;
   final shot = await ScreenAutomationService.instance.takeScreenshotBase64();
   if (shot != null) await telegram.sendScreenshot(chatId, shot, caption: 'Approved action result');
 }
@@ -572,13 +584,23 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
       await _telegramShowMenu(chatId, key.startsWith('proactive_') ? 'proactive' : ((key == 'voice_feedback' || key == 'neural_voice') ? 'voice' : 'settings'));
       return;
     }
-    if (data == 'approve:risky') {
-      unawaited(_telegramApprovePendingAction(chatId));
+    if (data.startsWith('approve:')) {
+      unawaited(
+        _telegramApprovePendingAction(chatId, data.substring('approve:'.length)),
+      );
       return;
     }
-    if (data == 'reject:risky') {
-      JarvisService.instance.rejectPendingRemoteAction(chatId);
-      await telegram.sendMessage(chatId, 'Action rejected. Nothing was executed.');
+    if (data.startsWith('reject:')) {
+      final rejected = JarvisService.instance.rejectPendingRemoteAction(
+        chatId,
+        approvalToken: data.substring('reject:'.length),
+      );
+      await telegram.sendMessage(
+        chatId,
+        rejected
+            ? 'Action rejected. Nothing was executed.'
+            : 'This approval request is no longer valid.',
+      );
       return;
     }
     if (data.startsWith('confirm:')) {
@@ -666,7 +688,6 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
         'torch_on': 'turn on the flashlight',
         'torch_off': 'turn off the flashlight',
         'voice_status': 'show voice assistant and microphone status without starting microphone capture',
-        'voice_stop': 'stop voice listening',
         'list_skills': 'list my learned skills',
         'morning_briefing': 'run my morning briefing',
         'evening_routine': 'run my evening routine',
@@ -709,6 +730,17 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
         );
         return;
       }
+      if (action == 'voice_status') {
+        await telegram.sendMessage(
+          chatId,
+          'VOICE STATUS\n'
+          'Voice profile: ${settings.jarvisVoice}\n'
+          'Voice feedback: ${settings.voiceFeedback ? 'Enabled' : 'Disabled'}\n'
+          'Always-on listening setting: ${settings.jarvisAlwaysOn ? 'Enabled' : 'Disabled'}\n'
+          'Microphone capture and listening controls can only be changed on the Android device.',
+        );
+        return;
+      }
       if (action == 'vision_status') {
         final permission = PermissionManagerService.instance;
         await permission.refresh();
@@ -729,7 +761,7 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
         );
         return;
       }
-      if (action == 'identify_music' || action == 'ambient_scan') {
+      if (action == 'identify_music' || action == 'ambient_scan' || action == 'sound_radar') {
         await telegram.sendMessage(
           chatId,
           'This feature uses live microphone/audio sensing. Start it directly from the JARVIS Android app so the microphone permission and active capture are visible on the device.',
