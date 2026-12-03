@@ -332,7 +332,7 @@ class TelegramService extends ChangeNotifier {
         chatType: chatType,
         senderId: senderId,
         ownerChatId: settings.telegramOwnerChatId,
-        allowedChatIds: settings.telegramAllowedChats,
+        allowedChatIds: const [],
       );
 
       // Unknown users, group chats and mismatched sender/chat identities are
