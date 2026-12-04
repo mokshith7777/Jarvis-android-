@@ -125,11 +125,18 @@ class VideoGenerationService {
   }
 
   Future<File> download(String url) async {
-    final uri = Uri.tryParse(url);
-    if (uri == null || !uri.hasAuthority || !['https', 'http'].contains(uri.scheme)) {
-      throw Exception('Worker returned an invalid MP4 URL.');
+    final parsed = Uri.tryParse(url);
+    final uri = parsed != null && parsed.hasAuthority
+        ? parsed
+        : Uri.parse('$_endpoint/').resolve(url);
+    final configured = Uri.parse(_endpoint);
+    if (!uri.hasAuthority ||
+        !['https', 'http'].contains(uri.scheme) ||
+        uri.host != configured.host ||
+        uri.port != configured.port) {
+      throw Exception('Worker returned an invalid or cross-origin MP4 URL.');
     }
-    if (uri.scheme != 'https' && uri.host != 'localhost' && uri.host != '127.0.0.1') {
+    if (uri.scheme != 'https' && !['localhost', '127.0.0.1'].contains(uri.host)) {
       throw Exception('Video download URL must use HTTPS.');
     }
     final response = await _client.get(uri, headers: _headers).timeout(const Duration(minutes: 10));
