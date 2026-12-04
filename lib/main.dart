@@ -130,7 +130,7 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
           SettingsService.instance.apiKey,
           SettingsService.instance.telegramToken,
         ],
-      ).replaceAll(RegExp(r'\\s+'), ' ').trim();
+      ).replaceAll(RegExp(r'\s+'), ' ').trim();
       final detail = safeError.length > 240
           ? '${safeError.substring(0, 240)}…'
           : safeError;
