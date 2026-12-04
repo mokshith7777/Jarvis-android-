@@ -29,7 +29,7 @@ class _VideoGenerationScreenState extends State<VideoGenerationScreen> {
   String _jobId = '';
   String _error = '';
   double _progress = 0;
-  bool _busy = false;
+  bool _busy = false;\n  bool _gpuReady = false;
   File? _videoFile;
 
   @override
@@ -198,7 +198,7 @@ class _VideoGenerationScreenState extends State<VideoGenerationScreen> {
           ]),
           const SizedBox(height: 14),
           FilledButton.icon(
-            onPressed: _busy || !_service.configured ? null : _generate,
+            onPressed: _busy || !_service.configured || !_gpuReady ? null : _generate,
             icon: const Icon(Icons.auto_awesome),
             label: const Text('GENERATE VIDEO'),
             style: FilledButton.styleFrom(backgroundColor: const Color(0xFF007C91), foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 15)),
