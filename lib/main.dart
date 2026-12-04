@@ -19,6 +19,7 @@ import 'services/settings_service.dart';
 import 'services/remote_command_policy.dart';
 import 'services/task_executor.dart';
 import 'services/telegram_service.dart';
+import 'services/video_generation_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -99,46 +100,60 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
       return;
     }
     try {
-      final health = await LocalWorkerService.instance.health();
-      if (health['video_generation_ready'] != true) {
-        final missing = <String>[];
-        if (health['sd_cli_available'] != true) missing.add('sd-cli engine');
-        if (health['sd_model_configured'] != true) missing.add('SD_MODEL_PATH model file');
-        if (health['ffmpeg_available'] != true) missing.add('FFmpeg');
-        await telegram.sendMessage(
-          chatId,
-          'Local video generation is not ready. Missing: ${missing.join(', ')}. '
-          'Install/configure these in Termux, then retry. No paid fallback was used.',
-        );
+      final video = VideoGenerationService.instance;
+      await video.init();
+      if (!video.configured) {
+        await telegram.sendMessage(chatId, 'AI video generation is not configured. Open JARVIS > Stark Command Center > AI Video Generation, configure a free HTTPS GPU worker and connect it first. The Telegram command no longer calls the unavailable localhost Termux worker. No paid fallback is used.');
         return;
       }
-      await telegram.sendMessage(chatId, 'Starting free local video generation. JARVIS will create scene images on this device and assemble them into an MP4. No Motion credits or paid video API will be used.');
-      final result = await LocalWorkerService.instance.generateStoryboardVideo(prompt.trim());
-      final path = result['output_path']?.toString() ?? '';
-      if (path.isEmpty) throw StateError('The local renderer returned no video file.');
-      final bytes = await LocalWorkerService.instance.downloadOutput(path);
-      if (bytes.length > 50 * 1024 * 1024) {
-        await telegram.sendMessage(chatId, 'The locally generated video exceeds Telegram delivery limits. The MP4 remains in the Termux worker output folder.');
-      } else {
-        final sent = await telegram.sendVideo(chatId, bytes, caption: 'JARVIS · Free local storyboard video');
-        if (!sent) await telegram.sendMessage(chatId, 'The video was generated locally, but Telegram could not deliver the file.');
+      final health = await video.health();
+      if (health['cuda_available'] != true) {
+        await telegram.sendMessage(chatId, 'The configured video worker is reachable, but no CUDA GPU is allocated. Start a free GPU session where available and reconnect. No paid fallback was used.');
+        return;
       }
+      await telegram.sendMessage(chatId, 'Submitting your prompt to the configured free AnimateDiff GPU worker…');
+      final created = await video.submit(prompt: prompt.trim(), resolution: '576x1024', durationSeconds: 4, fps: 8);
+      final id = (created['id'] ?? created['job_id'] ?? '').toString();
+      if (id.isEmpty) throw StateError('GPU worker returned no generation job ID.');
+      Map<String, dynamic> state = created;
+      var completed = false;
+      for (var attempt = 0; attempt < 900; attempt++) {
+        final status = (state['status'] ?? 'queued').toString().toLowerCase();
+        if (status == 'failed' || status == 'error') {
+          throw StateError((state['error'] ?? state['detail'] ?? 'GPU video generation failed').toString());
+        }
+        if (status == 'cancelled' || status == 'canceled') {
+          await telegram.sendMessage(chatId, 'Video generation was cancelled.');
+          return;
+        }
+        if (status == 'completed' || status == 'succeeded' || status == 'done') {
+          completed = true;
+          break;
+        }
+        await Future<void>.delayed(const Duration(seconds: 2));
+        state = await video.status(id);
+      }
+      if (!completed) {
+        await telegram.sendMessage(chatId, 'Generation is still running or exceeded the wait window. Check the AI Video Generation screen for the job status.');
+        return;
+      }
+      final url = (state['video_url'] ?? state['output_url'] ?? '').toString();
+      if (url.isEmpty) throw StateError('GPU worker completed without an MP4 URL.');
+      final file = await video.download(url);
+      final bytes = await file.readAsBytes();
+      if (bytes.length > 50 * 1024 * 1024) {
+        await telegram.sendMessage(chatId, 'The MP4 exceeds Telegram’s 50 MB bot upload limit. It is saved locally at ${file.path}.');
+        return;
+      }
+      final sent = await telegram.sendVideo(chatId, bytes, caption: 'JARVIS · Free AnimateDiff AI video');
+      if (!sent) await telegram.sendMessage(chatId, 'The MP4 was generated and saved locally, but Telegram delivery failed.');
     } catch (error) {
       final safeError = RemoteCommandPolicy.sanitizeOutboundText(
         error.toString(),
-        secrets: [
-          SettingsService.instance.apiKey,
-          SettingsService.instance.telegramToken,
-        ],
-      ).replaceAll(RegExp(r'\s+'), ' ').trim();
-      final detail = safeError.length > 240
-          ? '${safeError.substring(0, 240)}…'
-          : safeError;
-      await telegram.sendMessage(
-        chatId,
-        'Local video generation failed: ${detail.isEmpty ? 'unknown worker error' : detail}. '
-        'No paid service was used as a fallback.',
-      );
+        secrets: [SettingsService.instance.apiKey, SettingsService.instance.telegramToken],
+      ).replaceAll(RegExp(r'\\s+'), ' ').trim();
+      final detail = safeError.length > 240 ? '${safeError.substring(0, 240)}…' : safeError;
+      await telegram.sendMessage(chatId, 'AI video generation failed: ${detail.isEmpty ? 'unknown GPU worker error' : detail}. No paid service was used as a fallback.');
     }
     return;
   }
