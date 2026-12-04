@@ -4,7 +4,7 @@ pkg update -y
 pkg upgrade -y
 pkg install -y python git cmake clang make pkg-config ffmpeg rust wget coreutils findutils
 python -m pip install --upgrade pip
-python -m pip install fastapi uvicorn
+python -m pip install fastapi uvicorn 'mcp>=1.0,<2'
 
 mkdir -p "$HOME/src" "$HOME/models" "$HOME/jarvis-output"
 cd "$HOME/src"
