@@ -98,26 +98,20 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
       await telegram.sendMessage(chatId, 'Send a video prompt after "generate video".');
       return;
     }
-    await telegram.sendMessage(chatId, 'Routing your video request through the configured AI model, then submitting the production brief to Motion. Rendering may use Motion account credits…');
+    await telegram.sendMessage(chatId, 'Starting free local video generation. JARVIS will create scene images on this device and assemble them into an MP4. No Motion credits or paid video API will be used.');
     try {
-      final plannedPrompt = await AiService.instance.chat(
-        message: 'Convert this user request into a clear, production-ready Motion video brief. Preserve the requested subject, style, language, duration, aspect ratio and constraints. Do not invent factual claims, names, dialogue or assets. Return only the final video brief, without commentary.\n\nUser request:\n$prompt',
-      );
-      if (plannedPrompt.trim().isEmpty) {
-        throw StateError('The configured AI model returned an empty video brief.');
-      }
-      final result = await LocalWorkerService.instance.generateMotionVideo(plannedPrompt.trim());
+      final result = await LocalWorkerService.instance.generateStoryboardVideo(prompt.trim());
       final path = result['output_path']?.toString() ?? '';
-      if (path.isEmpty) throw StateError('Motion returned no video export.');
+      if (path.isEmpty) throw StateError('The local renderer returned no video file.');
       final bytes = await LocalWorkerService.instance.downloadOutput(path);
       if (bytes.length > 50 * 1024 * 1024) {
-        await telegram.sendMessage(chatId, 'Motion generated the video, but it exceeds Telegram delivery limits. The export remains in the Termux worker output folder.');
+        await telegram.sendMessage(chatId, 'The locally generated video exceeds Telegram delivery limits. The MP4 remains in the Termux worker output folder.');
       } else {
-        final sent = await telegram.sendVideo(chatId, bytes, caption: 'JARVIS · Motion video');
-        if (!sent) await telegram.sendMessage(chatId, 'Motion generated the video, but Telegram could not deliver the file.');
+        final sent = await telegram.sendVideo(chatId, bytes, caption: 'JARVIS · Free local storyboard video');
+        if (!sent) await telegram.sendMessage(chatId, 'The video was generated locally, but Telegram could not deliver the file.');
       }
     } catch (_) {
-      await telegram.sendMessage(chatId, 'Motion video generation failed. Check that the Termux worker is running, MOTION_API_KEY is configured, and your Motion account has access and available credits.');
+      await telegram.sendMessage(chatId, 'Free local video generation is not ready. Check that the Termux worker is running and SD_MODEL_PATH points to a compatible local Stable Diffusion model. No paid service was used as a fallback.');
     }
     return;
   }
