@@ -17,7 +17,7 @@ Download APK builds from [GitHub Releases](https://github.com/mokshith7777/Jarvi
 GitHub **Packages is not used** for this project. APK distribution is via Releases and workflow artifacts; no container or package registry is published. Do not install workflow artifacts as production builds.
 
 - Latest public release: [v3.3.1](https://github.com/mokshith7777/Jarvis-android-/releases/tag/v3.3.1)
-- Current source version: 3.3.3+333 (development; not yet a public release).
+- Current source version: 3.4.0+340 (development; CI build pending).
 - Existing public v3.3.1 APK is debug-signed and for testing only; it is not a production signing baseline.
 - Release publication requires a privately-held signing key and the pinned `JARVIS_RELEASE_CERT_SHA256` certificate fingerprint. Debug and signed-but-unverified workflow artifacts are test-only and are never published as production Releases.
 
@@ -26,9 +26,12 @@ GitHub **Packages is not used** for this project. APK distribution is via Releas
 - Chat, voice input, and text-to-speech.
 - Configurable hosted AI providers and local model endpoints.
 - Optional local Termux worker.
+- AI Video Generation workspace with a configurable free GPU Diffusers/AnimateDiff worker, job status, cancellation, MP4 preview, local storage and sharing.
 - User-driven Android app/screen workflows.
 - Local task history, settings, and optional indexing.
 - Minimal Telegram-only chat bridge for the on-device JARVIS agent, with status/task commands and optional local-worker media processing.
+
+The initial GPU video worker supports AnimateDiff text-to-video. Stable Video Diffusion image-to-video conditioning is not yet integrated into the Android UI. Free GPU availability is not guaranteed.
 
 These features may request sensitive permissions. Enable only features you use and review each permission before granting it.
 
