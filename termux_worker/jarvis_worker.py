@@ -180,10 +180,24 @@ def extract_page(url):
 
 @app.get("/health")
 def health():
-    return {"ok": True, "worker": "jarvis-local", "version": "3.0.0",
-            "llama_running": bool(llama_process is not None and llama_process.poll() is None),
-            "model_configured": bool(MODEL and Path(MODEL).is_file()),
-            "available_ram_mb": available_ram_mb(), "output_dir": str(OUT)}
+    sd_cli_path = shutil.which(SD) or (SD if Path(SD).is_file() else "")
+    ffmpeg_path = shutil.which(FFMPEG) or (FFMPEG if Path(FFMPEG).is_file() else "")
+    sd_model_ready = bool(SD_MODEL and Path(SD_MODEL).is_file())
+    sd_cli_ready = bool(sd_cli_path)
+    ffmpeg_ready = bool(ffmpeg_path)
+    return {
+        "ok": True,
+        "worker": "jarvis-local",
+        "version": "3.1.0",
+        "llama_running": bool(llama_process is not None and llama_process.poll() is None),
+        "model_configured": bool(MODEL and Path(MODEL).is_file()),
+        "sd_cli_available": sd_cli_ready,
+        "sd_model_configured": sd_model_ready,
+        "ffmpeg_available": ffmpeg_ready,
+        "video_generation_ready": sd_cli_ready and sd_model_ready and ffmpeg_ready,
+        "available_ram_mb": available_ram_mb(),
+        "output_dir": str(OUT),
+    }
 
 @app.post("/v1/chat/completions")
 def chat(body: ChatBody):
