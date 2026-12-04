@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.3.4+334 — Local media diagnostics
+
+- Added worker health checks for the local Stable Diffusion CLI, configured model file, and FFmpeg before starting storyboard video generation.
+- Telegram now reports missing local dependencies and sanitized worker errors instead of a generic failure message.
+- Preserved the existing Android package ID and single-app installation identity.
+
+
 ## 3.3.3+333 — Telegram-only chat bridge (development)
 
 - Replaced the Telegram inline command-centre menus with a minimal private chat bridge and status/task/battery/token commands.
