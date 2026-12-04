@@ -29,7 +29,8 @@ class _VideoGenerationScreenState extends State<VideoGenerationScreen> {
   String _jobId = '';
   String _error = '';
   double _progress = 0;
-  bool _busy = false;\n  bool _gpuReady = false;
+  bool _busy = false;
+  bool _gpuReady = false;
   File? _videoFile;
 
   @override
@@ -63,8 +64,14 @@ class _VideoGenerationScreenState extends State<VideoGenerationScreen> {
       _token.clear();
       final health = await _service.health();
       if (!mounted) return;
-      setState(() => _status = 'Connected · ${health['status'] ?? health['worker'] ?? 'worker online'}');
-      _message('Video worker connected.');
+      final gpuReady = health['cuda_available'] == true;
+      setState(() {
+        _gpuReady = gpuReady;
+        _status = gpuReady
+            ? 'Connected · CUDA GPU ready'
+            : 'Worker reachable · no CUDA GPU allocated';
+      });
+      _message(gpuReady ? 'GPU worker ready.' : 'Worker is online, but no GPU is allocated.');
     } catch (e) {
       if (mounted) setState(() { _status = 'Connection failed'; _error = e.toString(); });
     }
