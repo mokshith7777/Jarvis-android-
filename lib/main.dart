@@ -98,9 +98,15 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
       await telegram.sendMessage(chatId, 'Send a video prompt after "generate video".');
       return;
     }
-    await telegram.sendMessage(chatId, 'Sending your video brief to Motion. Rendering may use credits from your Motion account…');
+    await telegram.sendMessage(chatId, 'Routing your video request through the configured AI model, then submitting the production brief to Motion. Rendering may use Motion account credits…');
     try {
-      final result = await LocalWorkerService.instance.generateMotionVideo(prompt);
+      final plannedPrompt = await AiService.instance.chat(
+        message: 'Convert this user request into a clear, production-ready Motion video brief. Preserve the requested subject, style, language, duration, aspect ratio and constraints. Do not invent factual claims, names, dialogue or assets. Return only the final video brief, without commentary.\n\nUser request:\n$prompt',
+      );
+      if (plannedPrompt.trim().isEmpty) {
+        throw StateError('The configured AI model returned an empty video brief.');
+      }
+      final result = await LocalWorkerService.instance.generateMotionVideo(plannedPrompt.trim());
       final path = result['output_path']?.toString() ?? '';
       if (path.isEmpty) throw StateError('Motion returned no video export.');
       final bytes = await LocalWorkerService.instance.downloadOutput(path);
