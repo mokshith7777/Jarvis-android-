@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Loopback-only JARVIS worker for Termux. No API keys or cloud inference."""
 import html
+import asyncio
 import uuid
 import ipaddress
 import json
@@ -276,6 +277,163 @@ def generate_image(body: ImageBody):
         output.parent.mkdir(parents=True, exist_ok=True)
         run_cmd([SD, "-m", SD_MODEL, "-p", body.prompt, "-o", str(output)], timeout=2400)
     return {"ok": True, "output_path": str(output)}
+
+
+# ---------------------------------------------------------------------------
+# Motion remote MCP video generation
+# ---------------------------------------------------------------------------
+MOTION_MCP_URL = os.getenv("MOTION_MCP_URL", "https://mcp.motion.so/mcp").strip()
+MOTION_API_KEY = os.getenv("MOTION_API_KEY", "").strip()
+MOTION_MAX_VIDEO_BYTES = 50 * 1024 * 1024
+
+
+def _mcp_result_data(result):
+    """Normalize MCP structured content and text blocks into ordinary data."""
+    data = {}
+    structured = getattr(result, "structuredContent", None)
+    if isinstance(structured, dict):
+        data.update(structured)
+    for block in (getattr(result, "content", None) or []):
+        value = getattr(block, "text", None)
+        if not isinstance(value, str) or not value.strip():
+            continue
+        try:
+            parsed = json.loads(value)
+            if isinstance(parsed, dict):
+                data.update(parsed)
+            elif isinstance(parsed, list):
+                data.setdefault("items", parsed)
+        except Exception:
+            data.setdefault("message", value)
+    return data
+
+
+def _nested_value(value, keys):
+    if isinstance(value, dict):
+        for key in keys:
+            if key in value and value[key] not in (None, ""):
+                return value[key]
+        for child in value.values():
+            found = _nested_value(child, keys)
+            if found not in (None, ""):
+                return found
+    elif isinstance(value, list):
+        for child in value:
+            found = _nested_value(child, keys)
+            if found not in (None, ""):
+                return found
+    return None
+
+
+def _motion_tool_arguments(tool, prompt, session_id=None):
+    schema = getattr(tool, "inputSchema", None) or {}
+    properties = schema.get("properties", {}) if isinstance(schema, dict) else {}
+    required = schema.get("required", []) if isinstance(schema, dict) else []
+    args = {}
+    prompt_keys = ("prompt", "brief", "description", "user_prompt", "input")
+    for key in prompt_keys:
+        if key in properties:
+            args[key] = prompt
+            break
+    if not args:
+        if required:
+            raise HTTPException(502, "Motion MCP create tool has no recognized prompt field.")
+        args["prompt"] = prompt
+    if session_id:
+        for key in ("session_id", "sessionId", "job_id", "jobId", "id"):
+            if key in properties:
+                args[key] = session_id
+                break
+    for key in required:
+        if key not in args:
+            raise HTTPException(502, "Motion MCP requires an unsupported input: " + str(key))
+    return args
+
+
+async def _motion_generate_and_download(prompt):
+    if not MOTION_API_KEY:
+        raise HTTPException(503, "Motion is not configured. Set MOTION_API_KEY in the Termux worker environment.")
+    if not MOTION_MCP_URL.startswith("https://"):
+        raise HTTPException(503, "Motion MCP endpoint must use HTTPS.")
+    try:
+        from mcp import ClientSession
+        from mcp.client.streamable_http import streamablehttp_client
+    except ImportError as exc:
+        raise HTTPException(503, "Motion MCP dependency is missing. Re-run the JARVIS Termux worker installer.") from exc
+
+    headers = {"Authorization": "Bearer " + MOTION_API_KEY}
+    try:
+        async with streamablehttp_client(MOTION_MCP_URL, headers=headers) as (read_stream, write_stream, _get_session_id):
+            async with ClientSession(read_stream, write_stream) as session:
+                await session.initialize()
+                listed = await session.list_tools()
+                tools = {tool.name: tool for tool in listed.tools}
+                create_name = next((name for name in ("create_video", "createVideo") if name in tools), None)
+                if create_name is None:
+                    create_name = next((name for name in tools if "create" in name.lower() and "video" in name.lower()), None)
+                if create_name is None:
+                    raise HTTPException(502, "Connected Motion MCP does not expose a video-creation tool.")
+                create_result = await session.call_tool(
+                    create_name,
+                    arguments=_motion_tool_arguments(tools[create_name], prompt),
+                )
+                if getattr(create_result, "isError", False):
+                    raise HTTPException(502, "Motion rejected the video request. Check Motion account access and credits.")
+                data = _mcp_result_data(create_result)
+                video_url = _nested_value(data, ("download_url", "video_url", "mp4_url", "export_url"))
+                session_id = _nested_value(data, ("session_id", "sessionId", "job_id", "jobId"))
+                status_name = next((name for name in ("get_session_status", "getSessionStatus", "session_status") if name in tools), None)
+
+                if not video_url and session_id and status_name:
+                    status_tool = tools[status_name]
+                    for _ in range(90):
+                        await asyncio.sleep(10)
+                        status_result = await session.call_tool(
+                            status_name,
+                            arguments=_motion_tool_arguments(status_tool, prompt, str(session_id)),
+                        )
+                        if getattr(status_result, "isError", False):
+                            continue
+                        data = _mcp_result_data(status_result)
+                        video_url = _nested_value(data, ("download_url", "video_url", "mp4_url", "export_url"))
+                        state = str(_nested_value(data, ("status", "state", "phase")) or "").lower()
+                        if video_url:
+                            break
+                        if state in ("failed", "error", "cancelled", "canceled"):
+                            raise HTTPException(502, "Motion video generation failed. Check the Motion project for details.")
+                    if not video_url:
+                        raise HTTPException(504, "Motion is still rendering or did not return an export link. Check the Motion project.")
+                if not video_url or not isinstance(video_url, str):
+                    raise HTTPException(502, "Motion completed without returning a recognized video export URL.")
+                validate_public_http_url(video_url)
+                if not video_url.startswith("https://"):
+                    raise HTTPException(502, "Motion export URL must use HTTPS.")
+                output = safe_output_path(None, "motion-" + uuid.uuid4().hex + ".mp4")
+                request = Request(video_url, headers={"User-Agent": "JARVIS-Motion-MCP/1.0"})
+                with urlopen(request, timeout=90) as response:
+                    content_length = response.headers.get("Content-Length")
+                    if content_length and int(content_length) > MOTION_MAX_VIDEO_BYTES:
+                        raise HTTPException(413, "Motion export exceeds the 50 MB Telegram delivery limit.")
+                    payload = response.read(MOTION_MAX_VIDEO_BYTES + 1)
+                if not payload or len(payload) > MOTION_MAX_VIDEO_BYTES:
+                    raise HTTPException(413, "Motion export is empty or exceeds the 50 MB Telegram delivery limit.")
+                output.write_bytes(payload)
+                return {"ok": True, "output_path": str(output), "size": len(payload), "session_id": str(session_id or "")}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        # Never return request headers, credentials, or signed export URLs.
+        raise HTTPException(502, "Motion MCP request failed. Verify the API key, account access, and MCP availability.") from exc
+
+
+@app.post("/motion/generate-video")
+def generate_motion_video(body: StoryBody):
+    prompt = body.prompt.strip()
+    if not prompt:
+        raise HTTPException(400, "A video prompt is required.")
+    if len(prompt) > 12000:
+        raise HTTPException(413, "Video prompt is too long.")
+    return asyncio.run(_motion_generate_and_download(prompt))
 
 @app.post("/edit-video")
 def edit_video(body: VideoBody):
