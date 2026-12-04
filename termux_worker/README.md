@@ -16,24 +16,29 @@ Download compatible model files yourself. The APK does not contain or silently f
 The worker exposes GET /health, POST /v1/chat/completions, POST /browse, POST /generate-image, POST /edit-video and POST /generate-storyboard-video. Image and video tasks stop the llama.cpp server before running to reduce memory pressure; the next chat request starts it again if sufficient RAM is available. Video editing uses auto-editor, FFmpeg, optional whisper.cpp captions, vertical 9:16 crop and audio loudness normalization.
 
 
-## Motion MCP video generation
+## Free local Telegram video generation
 
-Telegram video prompts are routed to Motion through the worker's remote MCP client. Configure the Motion MCP API credential only in the Termux shell environment; never commit it to Git or paste it into Telegram.
+Telegram commands matching `generate video <prompt>` use the local storyboard renderer. This path does not call Motion, paid video APIs, or remote inference services, and it does not require a video API key.
+
+The renderer uses:
+- Stable Diffusion.cpp (`sd-cli`) to create 4 scene keyframes locally.
+- FFmpeg to assemble them into a vertical 9:16 MP4 with a slow cinematic Ken Burns pan/zoom effect.
+- The Android app to send the finished MP4 back to the paired Telegram chat.
+
+Configure a compatible local Stable Diffusion checkpoint:
 
 ```bash
-export MOTION_MCP_URL="https://mcp.motion.so/mcp"
-export MOTION_API_KEY="YOUR_MOTION_API_KEY"
+export SD_CLI_BIN="$HOME/src/stable-diffusion.cpp/build/bin/sd-cli"
+export SD_MODEL_PATH="$HOME/models/your-compatible-model.safetensors"
 python3 termux_worker/jarvis_worker.py
 ```
 
-The worker uses the Motion MCP `create_video` tool, discovers its input schema, checks the session status, downloads the completed MP4 into `$HOME/jarvis-output`, and returns the local path to the Android app. The app then sends the MP4 to the paired Telegram owner chat.
+The model weights are downloaded once and stored locally; check the model's license before use. The APK does not bundle model weights. Generation speed and reliability depend on the Android device's available RAM, CPU and thermal limits. Shorter prompts and fewer scenes reduce processing time. If the model is missing or the device cannot run it, JARVIS reports an error and does not silently fall back to a paid service.
 
 Example Telegram message:
 
 ```
-generate video A cinematic 20-second product teaser with bold typography and dramatic transitions
+generate video A futuristic city at sunrise, cinematic neon lighting, dramatic atmosphere
 ```
 
-Motion generation may consume account credits. Confirm your Motion account's available credits and terms before sending a generation request. If the Motion MCP server's tool schema or authentication method changes, the worker will fail closed rather than silently falling back to local generation.
-
-The worker remains loopback-only on `127.0.0.1:9000`. Do not expose it to the public internet. Keep the Motion credential in the Termux environment and rotate it if it is exposed.
+The worker binds only to `127.0.0.1:9000`. Do not expose it to the public internet. Output files are stored in `$HOME/jarvis-output`.
