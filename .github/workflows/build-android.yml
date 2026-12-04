@@ -71,8 +71,10 @@ jobs:
       - name: Verify dependency lockfile is unchanged
         run: git diff --exit-code -- pubspec.lock
 
-      - name: Validate Termux worker syntax
-        run: python3 -m py_compile termux_worker/jarvis_worker.py video_gpu_worker/app.py
+      - name: Validate Termux and GPU video worker syntax
+        run: |
+          python3 -m py_compile termux_worker/jarvis_worker.py video_gpu_worker/app.py
+          echo "Both local and GPU worker Python modules passed syntax validation."
 
       - name: Analyze Dart source
         run: flutter analyze --no-fatal-infos
