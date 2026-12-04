@@ -21,7 +21,7 @@ class VideoGenerationService {
   final http.Client _client = http.Client();
 
   String _endpoint = '';
-  String _model = 'stabilityai/stable-video-diffusion-img2vid';
+  String _model = 'guoyww/animatediff-motion-adapter-v1-5-2';
   String _token = '';
 
   String get endpoint => _endpoint;
