@@ -381,6 +381,10 @@ async def _motion_generate_and_download(prompt):
                     raise HTTPException(502, "Motion rejected the video request. Check Motion account access and credits.")
                 data = _mcp_result_data(create_result)
                 video_url = _nested_value(data, ("download_url", "video_url", "mp4_url", "export_url"))
+                if not video_url:
+                    message_text = str(data.get("message", ""))
+                    match = re.search(r"https://[^\\s<>\\\"']+", message_text)
+                    video_url = match.group(0).rstrip(").,]") if match else None
                 session_id = _nested_value(data, ("session_id", "sessionId", "job_id", "jobId"))
                 status_name = next((name for name in ("get_session_status", "getSessionStatus", "session_status") if name in tools), None)
 
