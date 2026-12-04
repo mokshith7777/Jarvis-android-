@@ -83,8 +83,6 @@ class LocalWorkerService {
       _post('/edit-video', {'input_path': inputPath});
   Future<Map<String, dynamic>> generateStoryboardVideo(String prompt) =>
       _post('/generate-storyboard-video', {'prompt': prompt, 'scenes': 4});
-  Future<Map<String, dynamic>> generateMotionVideo(String prompt) =>
-      _post('/motion/generate-video', {'prompt': prompt, 'scenes': 4});
 
   Future<Map<String, dynamic>> uploadMedia(
     List<int> bytes, {
