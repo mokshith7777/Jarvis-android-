@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.4.0+340 — Open-source AI video generation workspace
+
+- Added an in-app AI Video Generation workspace to the existing JARVIS command center.
+- Added a secure configurable GPU-worker client with queued-job polling, cancellation, MP4 validation, local storage and sharing.
+- Added a free CUDA Diffusers/AnimateDiff worker for user-controlled Kaggle, Colab or self-hosted GPU sessions.
+- Explicitly separated video diffusion inference from chatbot LLMs; no paid inference fallback is used.
+- Stable Video Diffusion image-conditioning UI is not yet included; this release's worker supports AnimateDiff text-to-video.
+
+
 ## 3.3.4+334 — Local media diagnostics
 
 - Added worker health checks for the local Stable Diffusion CLI, configured model file, and FFmpeg before starting storyboard video generation.
