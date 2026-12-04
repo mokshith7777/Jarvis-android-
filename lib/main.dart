@@ -151,7 +151,7 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
       final safeError = RemoteCommandPolicy.sanitizeOutboundText(
         error.toString(),
         secrets: [SettingsService.instance.apiKey, SettingsService.instance.telegramToken],
-      ).replaceAll(RegExp(r'\\s+'), ' ').trim();
+      ).replaceAll(RegExp(r'\s+'), ' ').trim();
       final detail = safeError.length > 240 ? '${safeError.substring(0, 240)}…' : safeError;
       await telegram.sendMessage(chatId, 'AI video generation failed: ${detail.isEmpty ? 'unknown GPU worker error' : detail}. No paid service was used as a fallback.');
     }
