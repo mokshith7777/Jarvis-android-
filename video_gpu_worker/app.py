@@ -44,7 +44,7 @@ def auth(authorization: str | None):
         raise HTTPException(401, "Invalid worker token.")
 
 def dimensions(value):
-    match = re.fullmatch(r"(\\d{3,4})x(\\d{3,4})", value)
+    match = re.fullmatch(r"(\d{3,4})x(\d{3,4})", value)
     if not match:
         raise HTTPException(400, "Resolution must be WIDTHxHEIGHT.")
     width, height = map(int, match.groups())
@@ -180,7 +180,7 @@ def cancel_generation(job_id: str, authorization: str | None = Header(default=No
 @app.get("/v1/video/files/{filename}")
 def download_video(filename: str, authorization: str | None = Header(default=None)):
     auth(authorization)
-    if not re.fullmatch(r"[a-f0-9]{32}\\.mp4", filename):
+    if not re.fullmatch(r"[a-f0-9]{32}\.mp4", filename):
         raise HTTPException(400, "Invalid output filename.")
     path = (OUT / filename).resolve()
     if not path.is_relative_to(OUT) or not path.is_file():
