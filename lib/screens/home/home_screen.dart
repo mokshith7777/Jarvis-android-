@@ -30,6 +30,7 @@ import '../../widgets/liquid_glass_mode_switcher.dart';
 import '../../widgets/status_chip.dart';
 import '../sessions/session_detail_screen.dart';
 import '../settings/settings_screen.dart';
+import '../video/video_generation_screen.dart';
 
 /// Main screen: live task transcript, task input with voice, overlay toggle.
 class HomeScreen extends StatefulWidget {
@@ -304,6 +305,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   void _showStarkCommandCenter() {
     final features = <({String title, String subtitle, IconData icon, WidgetBuilder builder, bool route})>[
+      (title: 'AI Video Generation', subtitle: 'Text-to-video with open-source GPU models', icon: Icons.movie_creation_outlined, builder: (_) => const VideoGenerationScreen(), route: true),
       (title: 'Optical Solver', subtitle: 'Visual reasoning workspace', icon: Icons.center_focus_strong, builder: (_) => const OpticalSolverDialog(), route: false),
       (title: 'Airspace Radar', subtitle: 'Airspace radar visualization', icon: Icons.radar, builder: (_) => const AirspaceRadarDialog(), route: false),
       (title: 'Wi-Fi & Network Audit', subtitle: 'Review local network diagnostics', icon: Icons.wifi_tethering, builder: (_) => const NetworkAuditDialog(), route: false),
