@@ -98,8 +98,21 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
       await telegram.sendMessage(chatId, 'Send a video prompt after "generate video".');
       return;
     }
-    await telegram.sendMessage(chatId, 'Starting free local video generation. JARVIS will create scene images on this device and assemble them into an MP4. No Motion credits or paid video API will be used.');
     try {
+      final health = await LocalWorkerService.instance.health();
+      if (health['video_generation_ready'] != true) {
+        final missing = <String>[];
+        if (health['sd_cli_available'] != true) missing.add('sd-cli engine');
+        if (health['sd_model_configured'] != true) missing.add('SD_MODEL_PATH model file');
+        if (health['ffmpeg_available'] != true) missing.add('FFmpeg');
+        await telegram.sendMessage(
+          chatId,
+          'Local video generation is not ready. Missing: ${missing.join(', ')}. '
+          'Install/configure these in Termux, then retry. No paid fallback was used.',
+        );
+        return;
+      }
+      await telegram.sendMessage(chatId, 'Starting free local video generation. JARVIS will create scene images on this device and assemble them into an MP4. No Motion credits or paid video API will be used.');
       final result = await LocalWorkerService.instance.generateStoryboardVideo(prompt.trim());
       final path = result['output_path']?.toString() ?? '';
       if (path.isEmpty) throw StateError('The local renderer returned no video file.');
@@ -110,8 +123,22 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
         final sent = await telegram.sendVideo(chatId, bytes, caption: 'JARVIS · Free local storyboard video');
         if (!sent) await telegram.sendMessage(chatId, 'The video was generated locally, but Telegram could not deliver the file.');
       }
-    } catch (_) {
-      await telegram.sendMessage(chatId, 'Free local video generation is not ready. Check that the Termux worker is running and SD_MODEL_PATH points to a compatible local Stable Diffusion model. No paid service was used as a fallback.');
+    } catch (error) {
+      final safeError = RemoteCommandPolicy.sanitizeOutboundText(
+        error.toString(),
+        secrets: [
+          SettingsService.instance.apiKey,
+          SettingsService.instance.telegramToken,
+        ],
+      ).replaceAll(RegExp(r'\\s+'), ' ').trim();
+      final detail = safeError.length > 240
+          ? '${safeError.substring(0, 240)}…'
+          : safeError;
+      await telegram.sendMessage(
+        chatId,
+        'Local video generation failed: ${detail.isEmpty ? 'unknown worker error' : detail}. '
+        'No paid service was used as a fallback.',
+      );
     }
     return;
   }
