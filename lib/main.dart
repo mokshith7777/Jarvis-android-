@@ -98,20 +98,20 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
       await telegram.sendMessage(chatId, 'Send a video prompt after "generate video".');
       return;
     }
-    await telegram.sendMessage(chatId, 'Generating storyboard video on the configured local worker…');
+    await telegram.sendMessage(chatId, 'Sending your video brief to Motion. Rendering may use credits from your Motion account…');
     try {
-      final result = await LocalWorkerService.instance.generateStoryboardVideo(prompt);
+      final result = await LocalWorkerService.instance.generateMotionVideo(prompt);
       final path = result['output_path']?.toString() ?? '';
-      if (path.isEmpty) throw StateError('No output file returned.');
+      if (path.isEmpty) throw StateError('Motion returned no video export.');
       final bytes = await LocalWorkerService.instance.downloadOutput(path);
       if (bytes.length > 50 * 1024 * 1024) {
-        await telegram.sendMessage(chatId, 'The generated video exceeds Telegram delivery limits. The file remains in the local worker output folder.');
+        await telegram.sendMessage(chatId, 'Motion generated the video, but it exceeds Telegram delivery limits. The export remains in the Termux worker output folder.');
       } else {
-        final sent = await telegram.sendVideo(chatId, bytes, caption: 'JARVIS generated video');
-        if (!sent) await telegram.sendMessage(chatId, 'The video was generated, but Telegram could not deliver the file.');
+        final sent = await telegram.sendVideo(chatId, bytes, caption: 'JARVIS · Motion video');
+        if (!sent) await telegram.sendMessage(chatId, 'Motion generated the video, but Telegram could not deliver the file.');
       }
     } catch (_) {
-      await telegram.sendMessage(chatId, 'Video generation unavailable. Check the local worker, FFmpeg and image model configuration.');
+      await telegram.sendMessage(chatId, 'Motion video generation failed. Check that the Termux worker is running, MOTION_API_KEY is configured, and your Motion account has access and available credits.');
     }
     return;
   }
@@ -217,7 +217,7 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
         chatId,
         'JARVIS private bridge is online. Send a normal message to chat with the Android agent.\n\n'
         'Commands: /status, /start TASK, /pause, /resume, /stop, /battery, /tokens.\n'
-        'Send a photo or video directly to the chat for analysis.',
+        'Send a photo or video directly to the chat for analysis. Use: generate video <your prompt>.',
       );
       return;
     }
