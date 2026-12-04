@@ -277,6 +277,8 @@ def generate_image(body: ImageBody):
         run_cmd([SD, "-m", SD_MODEL, "-p", body.prompt, "-o", str(output)], timeout=2400)
     return {"ok": True, "output_path": str(output)}
 
+
+
 @app.post("/edit-video")
 def edit_video(body: VideoBody):
     source = Path(body.input_path).expanduser()

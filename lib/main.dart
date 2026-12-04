@@ -98,20 +98,20 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
       await telegram.sendMessage(chatId, 'Send a video prompt after "generate video".');
       return;
     }
-    await telegram.sendMessage(chatId, 'Generating storyboard video on the configured local worker…');
+    await telegram.sendMessage(chatId, 'Starting free local video generation. JARVIS will create scene images on this device and assemble them into an MP4. No Motion credits or paid video API will be used.');
     try {
-      final result = await LocalWorkerService.instance.generateStoryboardVideo(prompt);
+      final result = await LocalWorkerService.instance.generateStoryboardVideo(prompt.trim());
       final path = result['output_path']?.toString() ?? '';
-      if (path.isEmpty) throw StateError('No output file returned.');
+      if (path.isEmpty) throw StateError('The local renderer returned no video file.');
       final bytes = await LocalWorkerService.instance.downloadOutput(path);
       if (bytes.length > 50 * 1024 * 1024) {
-        await telegram.sendMessage(chatId, 'The generated video exceeds Telegram delivery limits. The file remains in the local worker output folder.');
+        await telegram.sendMessage(chatId, 'The locally generated video exceeds Telegram delivery limits. The MP4 remains in the Termux worker output folder.');
       } else {
-        final sent = await telegram.sendVideo(chatId, bytes, caption: 'JARVIS generated video');
-        if (!sent) await telegram.sendMessage(chatId, 'The video was generated, but Telegram could not deliver the file.');
+        final sent = await telegram.sendVideo(chatId, bytes, caption: 'JARVIS · Free local storyboard video');
+        if (!sent) await telegram.sendMessage(chatId, 'The video was generated locally, but Telegram could not deliver the file.');
       }
     } catch (_) {
-      await telegram.sendMessage(chatId, 'Video generation unavailable. Check the local worker, FFmpeg and image model configuration.');
+      await telegram.sendMessage(chatId, 'Free local video generation is not ready. Check that the Termux worker is running and SD_MODEL_PATH points to a compatible local Stable Diffusion model. No paid service was used as a fallback.');
     }
     return;
   }
@@ -217,7 +217,7 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
         chatId,
         'JARVIS private bridge is online. Send a normal message to chat with the Android agent.\n\n'
         'Commands: /status, /start TASK, /pause, /resume, /stop, /battery, /tokens.\n'
-        'Send a photo or video directly to the chat for analysis.',
+        'Send a photo or video directly to the chat for analysis. Use: generate video <your prompt>.',
       );
       return;
     }
