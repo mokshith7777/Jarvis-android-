@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../services/video_generation_service.dart';
 
@@ -32,6 +33,7 @@ class _VideoGenerationScreenState extends State<VideoGenerationScreen> {
   bool _busy = false;
   bool _gpuReady = false;
   File? _videoFile;
+  List<String> _historyPaths = [];
 
   @override
   void initState() {
@@ -41,7 +43,10 @@ class _VideoGenerationScreenState extends State<VideoGenerationScreen> {
 
   Future<void> _load() async {
     await _service.init();
+    final prefs = await SharedPreferences.getInstance();
+    final history = prefs.getStringList('jarvis_video_history') ?? <String>[];
     if (!mounted) return;
+    _historyPaths = history.where((path) => File(path).existsSync()).take(10).toList();
     _endpoint.text = _service.endpoint;
     _model.text = _service.model;
     setState(() => _status = _service.configured ? 'Worker configured · not yet checked' : 'Configure a free GPU worker');
@@ -123,6 +128,11 @@ class _VideoGenerationScreenState extends State<VideoGenerationScreen> {
         await controller.initialize();
         if (!mounted) { await controller.dispose(); return; }
         await _preview?.dispose();
+        _historyPaths.remove(file.path);
+        _historyPaths.insert(0, file.path);
+        if (_historyPaths.length > 10) _historyPaths = _historyPaths.take(10).toList();
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setStringList('jarvis_video_history', _historyPaths);
         setState(() { _videoFile = file; _preview = controller; _busy = false; _status = 'Video ready'; });
         return;
       }
@@ -234,6 +244,17 @@ class _VideoGenerationScreenState extends State<VideoGenerationScreen> {
               const SizedBox(width: 8),
               Expanded(child: OutlinedButton.icon(onPressed: () => _message('Saved in JARVIS app storage: ${_videoFile!.path}'), icon: const Icon(Icons.save_alt), label: const Text('SAVED LOCALLY'))),
             ]),
+          ],
+          if (_historyPaths.isNotEmpty) ...[
+            const SizedBox(height: 22),
+            _section('RECENT GENERATIONS', Icons.history),
+            ..._historyPaths.map((path) => ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.movie_outlined, color: Color(0xFF00E5FF)),
+              title: Text(path.split('/').last, style: const TextStyle(color: Colors.white70), maxLines: 1, overflow: TextOverflow.ellipsis),
+              trailing: IconButton(icon: const Icon(Icons.share, color: Colors.white70), onPressed: () => SharePlus.instance.share(ShareParams(files: [XFile(path)]))),
+            )),
           ],
           const SizedBox(height: 24),
           const Text('Execution note: JARVIS sends jobs to a separately configured video worker. Stable Video Diffusion, AnimateDiff and compatible Diffusers pipelines must be installed on that GPU runtime. A chatbot model is never used as a video generator. Kaggle/Colab free GPU availability is not guaranteed; no paid fallback is enabled.', style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.45)),
