@@ -119,7 +119,10 @@ class SentryForegroundService : Service(), SensorEventListener {
    cameras?.openCamera(id,object:CameraDevice.StateCallback(){
     override fun onOpened(d:CameraDevice){
      camera=d;val r=ImageReader.newInstance(1280,720,ImageFormat.JPEG,2);reader=r
-     r.setOnImageAvailableListener{src->val img=src.acquireLatestImage();if(img!=null){val b=img.planes[0].buffer;val bytes=ByteArray(b.remaining());b.get(bytes);img.close();closeCamera();done(bytes)}},h
+     r.setOnImageAvailableListener({ src ->
+      val img=src.acquireLatestImage()
+      if(img!=null){val b=img.planes[0].buffer;val bytes=ByteArray(b.remaining());b.get(bytes);img.close();closeCamera();done(bytes)}
+     },h)
      try{d.createCaptureSession(listOf(r.surface),object:CameraCaptureSession.StateCallback(){
       override fun onConfigured(s:CameraCaptureSession){session=s;try{val req=d.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply{addTarget(r.surface);set(CaptureRequest.JPEG_QUALITY,85.toByte())}.build();s.capture(req,null,h)}catch(x:Exception){closeCamera();done(ByteArray(0))}}
       override fun onConfigureFailed(s:CameraCaptureSession){closeCamera();done(ByteArray(0))}
