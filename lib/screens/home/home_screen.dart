@@ -29,6 +29,7 @@ import '../../widgets/jarvis_hud_widget.dart';
 import '../../widgets/liquid_glass_mode_switcher.dart';
 import '../../widgets/status_chip.dart';
 import '../sessions/session_detail_screen.dart';
+import '../productivity/productivity_hub_screen.dart';
 import '../settings/settings_screen.dart';
 import '../video/video_generation_screen.dart';
 
@@ -456,6 +457,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.auto_awesome_motion_outlined),
+              title: const Text('Productivity Hub', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              subtitle: const Text('AI task plans and custom prompt workflows', style: TextStyle(fontSize: 11)),
+              onTap: () {
+                Navigator.of(context).pop();
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProductivityHubScreen()));
+              },
             ),
             ListTile(
               leading: const Icon(Icons.checklist_outlined),
