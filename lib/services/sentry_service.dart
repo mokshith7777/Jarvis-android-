@@ -9,8 +9,9 @@ import 'settings_service.dart';
 import 'telegram_service.dart';
 import 'voice_service.dart';
 
-/// Tactical Sentry Mode uses native motion sensors only.
-/// It reports movement telemetry and never activates the camera.
+/// Tactical Sentry Mode reports native motion telemetry and forwards a photo
+/// only when the native layer supplies non-empty image bytes. A movement event
+/// alone never implies that a photo was captured.
 class SentryService extends ChangeNotifier {
   SentryService._();
   static final SentryService instance = SentryService._();
@@ -29,7 +30,10 @@ class SentryService extends ChangeNotifier {
   /// Handles incoming native sentry call dispatched by [NativeBridgeService].
   Future<void> handleNativeCall(MethodCall call) async {
     if (call.method == 'onSentryMovementDetected') {
-      await _handleBreach();
+      final payload = call.arguments is Map
+          ? Map<Object?, Object?>.from(call.arguments as Map)
+          : const <Object?, Object?>{};
+      await _handleBreach(payload);
     }
   }
 
@@ -89,7 +93,7 @@ class SentryService extends ChangeNotifier {
     }
   }
 
-  Future<void> _handleBreach() async {
+  Future<void> _handleBreach(Map<Object?, Object?> payload) async {
     if (!_isArmed) return;
     _breachDetected = true;
     _lastBreachTime = DateTime.now();
@@ -97,8 +101,8 @@ class SentryService extends ChangeNotifier {
 
     HapticFeedback.heavyImpact();
 
-    // 1. Imposing vocal deterrence
-    const alertSpeech = 'Possible movement detected. Motion-sensor telemetry recorded. The movement source is unverified. No camera was activated.';
+    // 1. Vocal deterrent; do not claim that a camera was activated.
+    const alertSpeech = 'Possible movement detected. JARVIS sent an anti-theft alert. Camera evidence is attached only if capture was available.';
     unawaited(() async {
       try {
         await VoiceService.instance.speak(alertSpeech);
@@ -107,22 +111,48 @@ class SentryService extends ChangeNotifier {
       }
     }());
 
-    // 2. Dispatch a text-only motion telemetry alert to the paired Telegram terminal.
+    // 2. Send evidence only when the native layer actually supplied image bytes.
+    // The current native callback sends empty base64/path fields, so it falls
+    // back to a telemetry-only alert instead of claiming a photo was captured.
     final settings = SettingsService.instance;
     final ownerChat = settings.telegramOwnerChatId;
     if (ownerChat.isNotEmpty) {
       final timeFormatted = DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now());
+      final delta = payload['delta'];
+      final deltaText = delta is num
+          ? '\n📈 *Motion*: ${delta.toStringAsFixed(2)} m/s²'
+          : '';
+      final encodedPhoto = payload['base64'];
+      final hasPhoto = encodedPhoto is String && encodedPhoto.trim().isNotEmpty;
       final caption = '🚨 *J.A.R.V.I.S. SENTRY ALERT*\n'
           '⚠️ *Possible Movement Detected*\n'
-          '⏱ *Timestamp*: $timeFormatted\n'
-          '🛡 *Status*: Motion-sensor telemetry logged. Movement source is unverified; no camera capture.';
+          '⏱ *Timestamp*: $timeFormatted$deltaText\n'
+          '🛡 *Evidence*: ${hasPhoto ? 'Photo attached' : 'Motion telemetry only; no photo was captured'}';
 
       try {
-        await TelegramService.instance.sendMessage(ownerChat, caption);
+        if (hasPhoto) {
+          final delivered = await TelegramService.instance.sendPhoto(
+            ownerChat,
+            encodedPhoto,
+            caption: caption,
+          );
+          if (!delivered) {
+            await TelegramService.instance.sendMessage(
+              ownerChat,
+              '$caption\n⚠️ *Photo delivery failed.*',
+              parseMode: 'Markdown',
+            );
+          }
+        } else {
+          await TelegramService.instance.sendMessage(
+            ownerChat,
+            caption,
+            parseMode: 'Markdown',
+          );
+        }
       } catch (error) {
         debugPrint('[SentryService] Telegram breach alert failed: $error');
       }
     }
   }
 }
-
