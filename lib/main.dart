@@ -108,7 +108,7 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
   }
   if (sentryStatus) {
     final nativeArmed = await const MethodChannel('com.mokshith.jarvis/accessibility')
-        .invokeMethod<bool>('isSentryArmed').catchError((_) => false);
+        .invokeMethod<bool>('isSentryArmed').catchError((_) => false) == true;
     await telegram.sendMessage(chatId, nativeArmed ? 'SENTRY status: ARMED.' : 'SENTRY status: DISARMED.');
     return;
   }
