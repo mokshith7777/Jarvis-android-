@@ -1,5 +1,9 @@
 package com.mokshith.jarvis.ai
 import android.app.ActivityManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.AppOpsManager
 import android.app.usage.UsageStatsManager
 import android.content.Context
@@ -1110,6 +1114,59 @@ class MainActivity : FlutterActivity() {
                         }
                     }
 
+                    "showJarvisLaunchNotification" -> {
+                        try {
+                            if (Build.VERSION.SDK_INT >= 33 &&
+                                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                            ) {
+                                result.success(false)
+                            } else {
+                                val channelId = "jarvis_remote_launch"
+                                val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                                if (Build.VERSION.SDK_INT >= 26) {
+                                    manager.createNotificationChannel(
+                                        NotificationChannel(
+                                            channelId,
+                                            "JARVIS remote launch",
+                                            NotificationManager.IMPORTANCE_DEFAULT
+                                        ).apply {
+                                            description = "Tap to open the JARVIS Android agent from a Telegram remote request"
+                                        }
+                                    )
+                                }
+                                val launchIntent = Intent(this, MainActivity::class.java).apply {
+                                    action = Intent.ACTION_MAIN
+                                    addCategory(Intent.CATEGORY_LAUNCHER)
+                                    flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                }
+                                val pendingIntent = PendingIntent.getActivity(
+                                    this,
+                                    7104,
+                                    launchIntent,
+                                    PendingIntent.FLAG_UPDATE_CURRENT or
+                                        (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
+                                )
+                                val builder = if (Build.VERSION.SDK_INT >= 26) {
+                                    Notification.Builder(this, channelId)
+                                } else {
+                                    @Suppress("DEPRECATION")
+                                    Notification.Builder(this)
+                                }
+                                val notification = builder
+                                    .setSmallIcon(applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.ic_dialog_info)
+                                    .setContentTitle("JARVIS is ready")
+                                    .setContentText("Tap to open your live Android agent")
+                                    .setContentIntent(pendingIntent)
+                                    .setAutoCancel(true)
+                                    .setCategory(Notification.CATEGORY_STATUS)
+                                    .build()
+                                manager.notify(7104, notification)
+                                result.success(true)
+                            }
+                        } catch (error: Exception) {
+                            result.error("JARVIS_LAUNCH_NOTIFICATION_FAILED", error.message ?: "Unable to post launch notification", null)
+                        }
+                    }
                     // ---------------------------------------------------------
                     // 5. Tactical Sentry Mode Anti-Theft Watchdog
                     // ---------------------------------------------------------

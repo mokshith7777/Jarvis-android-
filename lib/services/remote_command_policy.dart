@@ -4,6 +4,8 @@ class RemoteCommandPolicy {
 
   static const Map<String, String> telegramCommandDescriptions = {
     'start': 'Start the bridge or run /start TASK',
+    'jarvis': 'Post a notification to open the Android JARVIS agent',
+    'model': 'Show or switch the active AI provider and model',
     'pair': 'Pair this private chat using the app code',
     'status': 'Show agent, battery and model status',
     'pause': 'Pause the active task',

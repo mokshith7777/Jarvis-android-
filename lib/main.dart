@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 
 import 'app.dart';
@@ -258,9 +259,76 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
       await telegram.sendMessage(
         chatId,
         'JARVIS private bridge is online. Send a normal message to chat with the Android agent.\n\n'
-        'Commands: /status, /start TASK, /pause, /resume, /stop, /battery, /tokens.\n'
+        'Commands: /Jarvis, /model [provider] [model], /status, /start TASK, /pause, /resume, /stop, /battery, /tokens.\n'
         'Send a photo or video directly to the chat for analysis. Use: generate video <your prompt>.',
       );
+      return;
+    }
+    if (lower == '/jarvis') {
+      try {
+        final shown = await const MethodChannel('com.mokshith.jarvis/accessibility')
+            .invokeMethod<bool>('showJarvisLaunchNotification');
+        await telegram.sendMessage(
+          chatId,
+          shown == true
+              ? 'JARVIS launch notification posted on the paired Android device. Tap it to open the live Android agent. Android does not permit silent background Activity launches.'
+              : 'Could not post the launch notification. Check Android notification permission on the device.',
+        );
+      } catch (_) {
+        await telegram.sendMessage(chatId, 'The Android launch handoff is unavailable. Open JARVIS once and check notification permission.');
+      }
+      return;
+    }
+    if (lower == '/model' || lower == '/model list') {
+      final providers = SettingsService.providers.entries
+          .map((entry) => entry.key + ' (' + entry.value.label + ')')
+          .join(', ');
+      await telegram.sendMessage(
+        chatId,
+        'Current AI provider: ' + settings.provider + '\n'
+        'Current model: ' + settings.model + '\n'
+        'API key configured: ' + (settings.apiKey.isNotEmpty ? 'yes' : 'no') + '\n'
+        'Providers: ' + providers + '\n'
+        'Switch provider: /model <provider>\n'
+        'Set model on current provider: /model set <model name>\n'
+        'Set provider and model: /model <provider> <model name>',
+      );
+      return;
+    }
+    if (lower.startsWith('/model ')) {
+      final parts = command.substring(7).trim().split(RegExp(r'\\s+'));
+      try {
+        if (parts.isEmpty || parts.first.isEmpty) {
+          await telegram.sendMessage(chatId, 'Usage: /model <provider> [model name], or /model set <model name>.');
+          return;
+        }
+        if (parts.first.toLowerCase() == 'set') {
+          final modelName = command.substring(11).trim();
+          if (modelName.isEmpty) {
+            await telegram.sendMessage(chatId, 'Usage: /model set <model name>.');
+            return;
+          }
+          await settings.setModel(modelName);
+        } else {
+          final providerId = parts.first.toLowerCase();
+          if (!SettingsService.providers.containsKey(providerId)) {
+            await telegram.sendMessage(chatId, 'Unknown provider. Use /model list to see supported providers.');
+            return;
+          }
+          await settings.setProvider(providerId);
+          final modelName = command.substring(7 + parts.first.length).trim();
+          if (modelName.isNotEmpty) await settings.setModel(modelName);
+        }
+        await telegram.sendMessage(
+          chatId,
+          'AI configuration updated. Provider: ' + settings.provider +
+          '\nModel: ' + settings.model +
+          '\nAPI key configured: ' + (settings.apiKey.isNotEmpty ? 'yes' : 'no') +
+          '\nUse /status to verify the active agent configuration.',
+        );
+      } catch (error) {
+        await telegram.sendMessage(chatId, 'Could not update AI configuration: ' + error.toString());
+      }
       return;
     }
     if (lower == '/status') {
