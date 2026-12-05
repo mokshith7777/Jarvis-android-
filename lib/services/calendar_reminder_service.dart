@@ -67,6 +67,7 @@ class CalendarReminderService extends ChangeNotifier {
 
   final List<CalendarItem> _items = [];
   bool _initialized = false;
+  bool _notificationsReady = false;
   Future<void>? _initializing;
 
   List<CalendarItem> get items => List.unmodifiable(_items);
@@ -90,6 +91,7 @@ class CalendarReminderService extends ChangeNotifier {
       tzdata.initializeTimeZones();
       final zone = await FlutterTimezone.getLocalTimezone();
       tz.setLocalLocation(tz.getLocation(zone.identifier));
+      _notificationsReady = true;
     } catch (error) { debugPrint('[CalendarReminderService] Notification initialization failed: $error'); }
 
     // Load persisted items
@@ -170,7 +172,7 @@ class CalendarReminderService extends ChangeNotifier {
   }
 
   Future<void> _scheduleNotification(CalendarItem item) async {
-    if (!item.dateTime.isAfter(DateTime.now())) return;
+    if (!_notificationsReady || !item.dateTime.isAfter(DateTime.now())) return;
     try {
       final notifId = item.id.hashCode & 0x7FFFFFFF;
       await _notifications.zonedSchedule(
@@ -198,7 +200,9 @@ class CalendarReminderService extends ChangeNotifier {
   Future<void> deleteItem(String id) async {
     await init();
     final index = _items.indexWhere((i) => i.id == id);
-    if (index >= 0) await _notifications.cancel(id: _items[index].id.hashCode & 0x7FFFFFFF);
+    if (index >= 0 && _notificationsReady) {
+      await _notifications.cancel(id: _items[index].id.hashCode & 0x7FFFFFFF);
+    }
     _items.removeWhere((i) => i.id == id);
     await _persist();
   }
@@ -219,7 +223,9 @@ class CalendarReminderService extends ChangeNotifier {
       isCompleted: false,
     );
     _items[index] = updated;
-    await _notifications.cancel(id: id.hashCode & 0x7FFFFFFF);
+    if (_notificationsReady) {
+      await _notifications.cancel(id: id.hashCode & 0x7FFFFFFF);
+    }
     _sortItems();
     await _persist();
     await _scheduleNotification(updated);
