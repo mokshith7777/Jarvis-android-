@@ -55,6 +55,7 @@ class TodoService extends ChangeNotifier {
   static const _storageKey = 'jarvis_todos_v1';
   final List<TodoItem> _items = [];
   bool _initialized = false;
+  Future<void>? _initializing;
 
   List<TodoItem> get items => List.unmodifiable(_items);
   List<TodoItem> get pendingItems =>
@@ -122,7 +123,7 @@ class TodoService extends ChangeNotifier {
     return item;
   }
 
-  /// Toggles task completion state.
+  Future<void> updateTask(String id, {String? title, TodoPriority? priority, DateTime? dueDate, bool clearDueDate = false}) async {\n    await init();\n    final index = _items.indexWhere((item) => item.id == id);\n    if (index < 0) return;\n    final old = _items[index];\n    if (title != null && title.trim().isEmpty) throw ArgumentError.value(title, 'title', 'Task title cannot be empty.');\n    _items[index] = TodoItem(id: old.id, title: title?.trim() ?? old.title, priority: priority ?? old.priority, dueDate: clearDueDate ? null : (dueDate ?? old.dueDate), isDone: old.isDone, createdAt: old.createdAt);\n    await _persist();\n  }\n\n  /// Toggles task completion state.
   Future<void> toggleDone(String id) async {
     await init();
     final index = _items.indexWhere((i) => i.id == id);
