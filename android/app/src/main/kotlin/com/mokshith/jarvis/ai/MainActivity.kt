@@ -520,6 +520,9 @@ class MainActivity : FlutterActivity() {
         // Accessibility & System Channel
         val aChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
         accessibilityChannel = aChannel
+        SentryForegroundService.eventDispatcher = { payload ->
+            runOnUiThread { accessibilityChannel?.invokeMethod("onSentryMovementDetected", payload) }
+        }
         setupPowerReceiver()
         aChannel.setMethodCallHandler { call, result ->
                 val service = AgentAccessibilityService.instance
@@ -1112,51 +1115,16 @@ class MainActivity : FlutterActivity() {
                     // ---------------------------------------------------------
                     "startSentryMode" -> {
                         try {
-                            if (sensorManager == null) {
-                                sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
-                            }
-                            val manager = sensorManager
-                                ?: throw IllegalStateException("Motion sensor service unavailable")
-                            sentryMotionSensor = manager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
-                                ?: manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-                                ?: throw IllegalStateException("No supported motion sensor found")
-
-                            sentryGravityInitialized = false
-                            sentryMovementSamples = 0
-                            sentryLastCandidateTime = 0L
-                            sentryLastTriggerTime = 0L
-                            val registered = manager.registerListener(
-                                sentrySensorListener,
-                                sentryMotionSensor,
-                                SensorManager.SENSOR_DELAY_NORMAL
-                            )
-                            if (!registered) {
-                                sentryMotionSensor = null
-                                throw IllegalStateException("Motion sensor listener registration failed")
-                            }
-                            isSentryArmed = true
+                            val intent = Intent(this, SentryForegroundService::class.java).setAction(SentryForegroundService.ACTION_START)
+                            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
                             result.success(true)
-                        } catch (e: Exception) {
-                            isSentryArmed = false
-                            result.error("SENTRY_FAILED", e.message, null)
-                        }
+                        } catch (e: Exception) { result.error("SENTRY_FAILED", e.message, null) }
                     }
-
                     "stopSentryMode" -> {
-                        isSentryArmed = false
-                        sentryMovementSamples = 0
-                        sentryLastCandidateTime = 0L
-                        try {
-                            sensorManager?.unregisterListener(sentrySensorListener)
-                        } catch (_: Exception) {}
-                        sentryMotionSensor = null
-                        android.util.Log.i("SENTRY_WATCHDOG", "Sentry mode stopped and motion listener detached.")
+                        startService(Intent(this, SentryForegroundService::class.java).setAction(SentryForegroundService.ACTION_STOP))
                         result.success(true)
                     }
-
-                    "isSentryArmed" -> {
-                        result.success(isSentryArmed)
-                    }
+                    "isSentryArmed" -> result.success(SentryForegroundService.isRunning)
 
                     // ---------------------------------------------------------
                     // 6. Iron Man Zero-Touch Air Gestures
