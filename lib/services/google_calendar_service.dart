@@ -188,7 +188,7 @@ class GoogleCalendarService extends ChangeNotifier {
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw StateError(
-        'Calendar request failed (HTTP \${response.statusCode}).',
+        'Calendar request failed (HTTP ${response.statusCode}).',
       );
     }
 
@@ -250,7 +250,7 @@ class GoogleCalendarService extends ChangeNotifier {
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw StateError(
-          'Could not create event (HTTP \${response.statusCode}).',
+          'Could not create event (HTTP ${response.statusCode}).',
         );
       }
 
