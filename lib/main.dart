@@ -296,7 +296,7 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
       return;
     }
     if (lower.startsWith('/model ')) {
-      final parts = command.substring(7).trim().split(RegExp(r'\\s+'));
+      final parts = command.substring(7).trim().split(RegExp(r'\s+'));
       try {
         if (parts.isEmpty || parts.first.isEmpty) {
           await telegram.sendMessage(chatId, 'Usage: /model <provider> [model name], or /model set <model name>.');
