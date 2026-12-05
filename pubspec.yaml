@@ -31,7 +31,9 @@ dependencies:
   uuid: ^4.6.0
   crypto: ^3.0.8
   flutter_secure_storage: ^11.2.0
-  video_player: ^2.10.0\n  timezone: ^0.10.1\n  flutter_timezone: ^5.0.0
+  video_player: ^2.10.0
+  timezone: ^0.10.1
+  flutter_timezone: ^5.0.0
 
 dev_dependencies:
   flutter_test:
