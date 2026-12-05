@@ -1,5 +1,16 @@
 # Changelog
 
+
+## 3.5.0+350 — Firebase identity and Google Calendar
+
+- Added optional Firebase Authentication through Google Sign-In without requiring a Firebase account for local JARVIS features.
+- Separated Google Calendar event permission from Firebase sign-in; Calendar access is requested only after a distinct user action.
+- Added explicit Calendar reauthorization after app restarts and invalid/expired access tokens.
+- Added guarded event creation, event refresh, account disconnect, and clearer authorization error states.
+- Preserved local-first To-Do items and reminders when Google services are unavailable.
+- Guarded local reminder notification cancellation when the Android notification plugin is unavailable.
+- Retained the existing application ID, local data stores, Telegram owner authorization, and visible SENTRY foreground-service behavior.
+
 ## 3.4.0+340 — Open-source AI video generation workspace
 
 - Added an in-app AI Video Generation workspace to the existing JARVIS command center.
