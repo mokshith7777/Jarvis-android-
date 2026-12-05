@@ -1172,6 +1172,13 @@ class MainActivity : FlutterActivity() {
                     // ---------------------------------------------------------
                     "startSentryMode" -> {
                         try {
+                            // Android restricts camera foreground-service startup while the
+                            // app is backgrounded. Require a resumed Activity rather than
+                            // falsely acknowledging a remote arm request.
+                            if (!activityResumed) {
+                                result.error("SENTRY_REQUIRES_FOREGROUND", "Open JARVIS on the device before arming SENTRY remotely.", null)
+                                return@setMethodCallHandler
+                            }
                             val intent = Intent(this, SentryForegroundService::class.java).setAction(SentryForegroundService.ACTION_START)
                             if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
                             result.success(true)
