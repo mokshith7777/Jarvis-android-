@@ -18,6 +18,7 @@ GitHub **Packages is not used** for this project. APK distribution is via Releas
 
 - Latest public release: [v3.3.1](https://github.com/mokshith7777/Jarvis-android-/releases/tag/v3.3.1)
 - Current source version: 3.5.0+350 (development; CI build pending).
+- [Phase 1–3 requirements audit and remaining gaps](docs/PHASES_1_TO_3_AUDIT.md).
 - Existing public v3.3.1 APK is debug-signed and for testing only; it is not a production signing baseline.
 - Release publication requires a privately-held signing key and the pinned `JARVIS_RELEASE_CERT_SHA256` certificate fingerprint. Debug and signed-but-unverified workflow artifacts are test-only and are never published as production Releases.
 
