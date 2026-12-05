@@ -6,8 +6,13 @@ import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 
+/// Optional Firebase identity and Google Calendar integration.
+///
+/// Firebase sign-in and Calendar scope authorization are deliberately separate:
+/// the Calendar scope is requested only after the user explicitly enables it.
 class GoogleCalendarService extends ChangeNotifier {
   GoogleCalendarService._();
+
   static final GoogleCalendarService instance = GoogleCalendarService._();
 
   static const String _webClientId =
@@ -21,19 +26,45 @@ class GoogleCalendarService extends ChangeNotifier {
   static const String _apiKey = 'AIzaSyDOqr15zL8vxdwslt1d1mJjacQjdc7yQDU';
 
   final GoogleSignIn _googleSignIn = GoogleSignIn.instance;
+
   bool _initialized = false;
   bool _busy = false;
   String? _error;
   String? _accessToken;
+  GoogleSignInAccount? _googleAccount;
   List<Map<String, dynamic>> _events = [];
+  Future<void>? _initializing;
 
+  bool get isInitialized => _initialized;
   bool get isBusy => _busy;
+  bool get hasGoogleAccount => _googleAccount != null;
+  bool get hasCalendarAccess => _accessToken != null && _accessToken!.isNotEmpty;
   String? get error => _error;
-  User? get user => FirebaseAuth.instance.currentUser;
+
+  /// Firebase Auth persists its user across launches. The Google account and
+  /// short-lived Calendar access token are intentionally re-established only
+  /// through an explicit user action after a process restart.
+  User? get user => _initialized && Firebase.apps.isNotEmpty
+      ? FirebaseAuth.instance.currentUser
+      : null;
+
   List<Map<String, dynamic>> get events => List.unmodifiable(_events);
 
-  Future<void> _initialize() async {
+  Future<void> initialize() async {
     if (_initialized) return;
+    final pending = _initializing;
+    if (pending != null) return pending;
+
+    final initialization = _initialize();
+    _initializing = initialization;
+    try {
+      await initialization;
+    } finally {
+      _initializing = null;
+    }
+  }
+
+  Future<void> _initialize() async {
     if (Firebase.apps.isEmpty) {
       await Firebase.initializeApp(
         options: const FirebaseOptions(
@@ -46,30 +77,65 @@ class GoogleCalendarService extends ChangeNotifier {
     }
     await _googleSignIn.initialize(serverClientId: _webClientId);
     _initialized = true;
+    _error = null;
+    notifyListeners();
   }
 
+  /// Signs in to Firebase. This does not request Calendar access.
   Future<void> connect() async {
     _setBusy(true);
     _error = null;
     try {
-      await _initialize();
+      await initialize();
       final account = await _googleSignIn.authenticate();
       final idToken = account.authentication.idToken;
       if (idToken == null || idToken.isEmpty) {
-        throw StateError('Google Sign-In did not return an ID token. Verify the Web OAuth client configuration.');
+        throw StateError(
+          'Google Sign-In did not return an ID token. Verify the Web OAuth client configuration.',
+        );
       }
+
       final credential = GoogleAuthProvider.credential(idToken: idToken);
       await FirebaseAuth.instance.signInWithCredential(credential);
+      _googleAccount = account;
+      _accessToken = null;
+      _events = [];
+      notifyListeners();
+    } catch (error) {
+      _error = _friendlyError(error);
+      rethrow;
+    } finally {
+      _setBusy(false);
+    }
+  }
 
-      final authorization = await account.authorizationClient
-              .authorizationForScopes(const [_calendarScope]) ??
-          await account.authorizationClient
-              .authorizeScopes(const [_calendarScope]);
-      _accessToken = authorization.accessToken;
-      if (_accessToken == null || _accessToken!.isEmpty) {
+  /// Requests the Calendar scope only after the user taps the authorization
+  /// control. This remains a separate consent step from Firebase sign-in.
+  Future<void> authorizeCalendar() async {
+    _setBusy(true);
+    _error = null;
+    try {
+      await initialize();
+      final account = _googleAccount;
+      if (account == null) {
+        throw StateError('Reconnect your Google account before enabling Calendar access.');
+      }
+
+      final authorization =
+          await account.authorizationClient.authorizationForScopes(
+                const [_calendarScope],
+              ) ??
+              await account.authorizationClient.authorizeScopes(
+                const [_calendarScope],
+              );
+
+      final token = authorization.accessToken;
+      if (token.isEmpty) {
         throw StateError('Google Calendar permission was not granted.');
       }
-      await refreshEvents();
+
+      _accessToken = token;
+      await _refreshEvents();
     } catch (error) {
       _error = _friendlyError(error);
       rethrow;
@@ -79,10 +145,25 @@ class GoogleCalendarService extends ChangeNotifier {
   }
 
   Future<void> refreshEvents() async {
-    await _initialize();
-    if (_accessToken == null) {
-      throw StateError('Connect Google Calendar first.');
+    _setBusy(true);
+    _error = null;
+    try {
+      await initialize();
+      await _refreshEvents();
+    } catch (error) {
+      _error = _friendlyError(error);
+      rethrow;
+    } finally {
+      _setBusy(false);
     }
+  }
+
+  Future<void> _refreshEvents() async {
+    final token = _accessToken;
+    if (token == null || token.isEmpty) {
+      throw StateError('Enable Google Calendar access first.');
+    }
+
     final now = DateTime.now().toUtc();
     final uri = Uri.https(
       'www.googleapis.com',
@@ -95,22 +176,32 @@ class GoogleCalendarService extends ChangeNotifier {
         'maxResults': '50',
       },
     );
+
     final response = await http.get(
       uri,
-      headers: {'Authorization': 'Bearer ' + _accessToken!},
+      headers: {'Authorization': 'Bearer $token'},
     );
+
     if (response.statusCode == 401) {
-      _accessToken = null;
-      throw StateError('Google Calendar authorization expired. Reconnect your account.');
+      await _expireCalendarAuthorization(token);
+      throw StateError('Google Calendar authorization expired. Enable Calendar access again.');
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw StateError('Calendar request failed (HTTP ' + response.statusCode.toString() + ').');
+      throw StateError(
+        'Calendar request failed (HTTP \${response.statusCode}).',
+      );
     }
-    final payload = jsonDecode(response.body) as Map<String, dynamic>;
-    final items = (payload['items'] as List<dynamic>? ?? const []);
-    _events = items
-        .whereType<Map<String, dynamic>>()
-        .toList(growable: false);
+
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Google Calendar returned an invalid response.');
+    }
+
+    final items = decoded['items'];
+    _events = items is List
+        ? items.whereType<Map<String, dynamic>>().toList(growable: false)
+        : <Map<String, dynamic>>[];
+    _error = null;
     notifyListeners();
   }
 
@@ -120,49 +211,82 @@ class GoogleCalendarService extends ChangeNotifier {
     required DateTime end,
     String? description,
   }) async {
-    await _initialize();
-    if (_accessToken == null) {
-      throw StateError('Connect Google Calendar first.');
+    _setBusy(true);
+    _error = null;
+    try {
+      await initialize();
+      final token = _accessToken;
+      if (token == null || token.isEmpty) {
+        throw StateError('Enable Google Calendar access first.');
+      }
+      final normalizedTitle = title.trim();
+      if (normalizedTitle.isEmpty) {
+        throw ArgumentError.value(title, 'title', 'Event title cannot be empty.');
+      }
+      if (!end.isAfter(start)) {
+        throw ArgumentError('Event end must be after its start.');
+      }
+
+      final body = <String, dynamic>{
+        'summary': normalizedTitle,
+        if (description != null && description.trim().isNotEmpty)
+          'description': description.trim(),
+        'start': {'dateTime': start.toUtc().toIso8601String()},
+        'end': {'dateTime': end.toUtc().toIso8601String()},
+      };
+
+      final response = await http.post(
+        Uri.https('www.googleapis.com', '/calendar/v3/calendars/primary/events'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode(body),
+      );
+
+      if (response.statusCode == 401) {
+        await _expireCalendarAuthorization(token);
+        throw StateError('Google Calendar authorization expired. Enable Calendar access again.');
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw StateError(
+          'Could not create event (HTTP \${response.statusCode}).',
+        );
+      }
+
+      await _refreshEvents();
+    } catch (error) {
+      _error = _friendlyError(error);
+      rethrow;
+    } finally {
+      _setBusy(false);
     }
-    if (!end.isAfter(start)) {
-      throw ArgumentError('Event end must be after its start.');
+  }
+
+  Future<void> _expireCalendarAuthorization(String token) async {
+    try {
+      await _googleSignIn.authorizationClient.clearAuthorizationToken(
+        accessToken: token,
+      );
+    } catch (_) {
+      // The UI still returns to the explicit authorization state if cache
+      // invalidation is unavailable on a platform implementation.
     }
-    final body = <String, dynamic>{
-      'summary': title.trim(),
-      if (description != null && description.trim().isNotEmpty)
-        'description': description.trim(),
-      'start': {'dateTime': start.toUtc().toIso8601String()},
-      'end': {'dateTime': end.toUtc().toIso8601String()},
-    };
-    final response = await http.post(
-      Uri.https(
-        'www.googleapis.com',
-        '/calendar/v3/calendars/primary/events',
-      ),
-      headers: {
-        'Authorization': 'Bearer ' + _accessToken!,
-        'Content-Type': 'application/json',
-      },
-      body: jsonEncode(body),
-    );
-    if (response.statusCode == 401) {
-      _accessToken = null;
-      throw StateError('Google Calendar authorization expired. Reconnect your account.');
-    }
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw StateError('Could not create event (HTTP ' + response.statusCode.toString() + ').');
-    }
-    await refreshEvents();
+    _accessToken = null;
+    notifyListeners();
   }
 
   Future<void> disconnect() async {
-    _accessToken = null;
-    _events = [];
+    _setBusy(true);
     try {
+      _accessToken = null;
+      _googleAccount = null;
+      _events = [];
       await FirebaseAuth.instance.signOut();
       await _googleSignIn.signOut();
+      _error = null;
     } finally {
-      notifyListeners();
+      _setBusy(false);
     }
   }
 
@@ -173,7 +297,8 @@ class GoogleCalendarService extends ChangeNotifier {
 
   String _friendlyError(Object error) {
     final message = error.toString();
-    if (message.contains('canceled') || message.contains('cancelled')) {
+    if (message.toLowerCase().contains('canceled') ||
+        message.toLowerCase().contains('cancelled')) {
       return 'Google Sign-In was cancelled.';
     }
     return message.replaceFirst('Exception: ', '');
