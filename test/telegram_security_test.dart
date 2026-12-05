@@ -13,6 +13,7 @@ void main() {
       expect(RemoteCommandPolicy.isSupportedTelegramCommand('/screenshot'), isFalse);
       expect(RemoteCommandPolicy.isSupportedTelegramCommand('/model'), isTrue);
       expect(RemoteCommandPolicy.isSupportedTelegramCommand('/Jarvis'), isTrue);
+      expect(RemoteCommandPolicy.isSupportedTelegramCommand('/sentry'), isTrue);
     });
 
     test('accepts only image and video attachment MIME types', () {
