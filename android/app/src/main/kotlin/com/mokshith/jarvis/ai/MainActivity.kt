@@ -100,9 +100,12 @@ class MainActivity : FlutterActivity() {
 
     // Sentry Tactical Anti-Theft Watchdog
     private var sensorManager: SensorManager? = null
-    private var accelerometer: Sensor? = null
+    private var sentryMotionSensor: Sensor? = null
     private var isSentryArmed = false
-    private var lastAccelMagnitude = 0f
+    private val sentryGravity = FloatArray(3)
+    private var sentryGravityInitialized = false
+    private var sentryMovementSamples = 0
+    private var sentryLastCandidateTime = 0L
     private var sentryLastTriggerTime = 0L
 
     // Air Gestures Zero-Touch Proximity Sensor
@@ -190,26 +193,50 @@ class MainActivity : FlutterActivity() {
 
     private val sentrySensorListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent?) {
-            if (!isSentryArmed || event == null) return
-            val x = event.values[0]
-            val y = event.values[1]
-            val z = event.values[2]
-            val magnitude = sqrt((x * x + y * y + z * z).toDouble()).toFloat()
-            if (lastAccelMagnitude == 0f) {
-                lastAccelMagnitude = magnitude
-                return
-            }
-            val delta = Math.abs(magnitude - lastAccelMagnitude)
-            lastAccelMagnitude = magnitude
-            // Sensitivity threshold for pick-up / movement
-            if (delta > 2.2f) {
-                val now = System.currentTimeMillis()
-                if (now - sentryLastTriggerTime > 6000L) { // Debounce 6 seconds
-                    sentryLastTriggerTime = now
-                    triggerSentryAlarm(delta)
+            if (!isSentryArmed || event == null || event.values.size < 3) return
+
+            // Prefer linear acceleration. When unavailable, remove gravity from
+            // raw accelerometer readings using a low-pass filter.
+            val linear = FloatArray(3)
+            if (event.sensor.type == Sensor.TYPE_ACCELEROMETER) {
+                val alpha = 0.8f
+                for (axis in 0..2) {
+                    val value = event.values[axis]
+                    sentryGravity[axis] = if (!sentryGravityInitialized) {
+                        value
+                    } else {
+                        alpha * sentryGravity[axis] + (1f - alpha) * value
+                    }
+                    linear[axis] = value - sentryGravity[axis]
                 }
+                sentryGravityInitialized = true
+            } else {
+                for (axis in 0..2) linear[axis] = event.values[axis]
+            }
+
+            val magnitude = sqrt(
+                (linear[0] * linear[0] + linear[1] * linear[1] + linear[2] * linear[2]).toDouble()
+            ).toFloat()
+            val now = System.currentTimeMillis()
+
+            // Require two nearby samples to reject isolated vibration spikes.
+            if (magnitude >= 3.5f) {
+                sentryMovementSamples = if (
+                    sentryMovementSamples == 0 || now - sentryLastCandidateTime <= 700L
+                ) sentryMovementSamples + 1 else 1
+                sentryLastCandidateTime = now
+
+                if (sentryMovementSamples >= 2 && now - sentryLastTriggerTime >= 15000L) {
+                    sentryLastTriggerTime = now
+                    sentryMovementSamples = 0
+                    triggerSentryAlarm(magnitude)
+                }
+            } else {
+                sentryMovementSamples = 0
+                sentryLastCandidateTime = 0L
             }
         }
+
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
     }
 
@@ -1087,12 +1114,27 @@ class MainActivity : FlutterActivity() {
                         try {
                             if (sensorManager == null) {
                                 sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
-                                accelerometer = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+                            }
+                            val manager = sensorManager
+                                ?: throw IllegalStateException("Motion sensor service unavailable")
+                            sentryMotionSensor = manager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
+                                ?: manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+                                ?: throw IllegalStateException("No supported motion sensor found")
+
+                            sentryGravityInitialized = false
+                            sentryMovementSamples = 0
+                            sentryLastCandidateTime = 0L
+                            sentryLastTriggerTime = 0L
+                            val registered = manager.registerListener(
+                                sentrySensorListener,
+                                sentryMotionSensor,
+                                SensorManager.SENSOR_DELAY_NORMAL
+                            )
+                            if (!registered) {
+                                sentryMotionSensor = null
+                                throw IllegalStateException("Motion sensor listener registration failed")
                             }
                             isSentryArmed = true
-                            lastAccelMagnitude = 0f
-                            sentryLastTriggerTime = 0L
-                            sensorManager?.registerListener(sentrySensorListener, accelerometer, SensorManager.SENSOR_DELAY_NORMAL)
                             result.success(true)
                         } catch (e: Exception) {
                             isSentryArmed = false
@@ -1102,10 +1144,13 @@ class MainActivity : FlutterActivity() {
 
                     "stopSentryMode" -> {
                         isSentryArmed = false
+                        sentryMovementSamples = 0
+                        sentryLastCandidateTime = 0L
                         try {
                             sensorManager?.unregisterListener(sentrySensorListener)
                         } catch (_: Exception) {}
-                        android.util.Log.i("SENTRY_WATCHDOG", "Sentry mode stopped and sensor listener detached.")
+                        sentryMotionSensor = null
+                        android.util.Log.i("SENTRY_WATCHDOG", "Sentry mode stopped and motion listener detached.")
                         result.success(true)
                     }
 
