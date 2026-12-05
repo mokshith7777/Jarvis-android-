@@ -1,7 +1,7 @@
 name: jarvis_android
 description: "JARVIS PRO: a voice-driven Android assistant with user-controlled workflows and native integrations."
 publish_to: 'none'
-version: 3.4.0+340
+version: 3.5.0+350
 
 environment:
   sdk: ^3.12.2
