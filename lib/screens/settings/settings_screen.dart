@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 import '../../services/personality_service.dart';
+import 'google_calendar_screen.dart';
 import '../../services/settings_service.dart';
 import '../../services/telegram_service.dart';
 import '../../widgets/glass_widgets.dart';
@@ -312,6 +313,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   color: const Color(0xFF0EA5E9),
                 ),
                 _telegramCard(),
+                const SizedBox(height: 22),
+
+                _sectionHeader(
+                  icon: Icons.calendar_month_rounded,
+                  title: 'Google Calendar Integration',
+                  color: const Color(0xFF60A5FA),
+                ),
+                _googleCalendarCard(),
                 const SizedBox(height: 22),
 
                 _sectionHeader(
@@ -1021,6 +1030,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
               ),
             ),
+        ],
+      ),
+    );
+  }
+
+
+  Widget _googleCalendarCard() {
+    return GlassCard(
+      borderRadius: 22,
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Google Calendar',
+            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Connect your Google account to view and create calendar events. Existing JARVIS local reminders remain available.',
+            style: TextStyle(
+              fontSize: 12,
+              color: Theme.of(context).textTheme.bodySmall?.color,
+            ),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.open_in_new_rounded),
+              label: const Text('Open Google Calendar'),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const GoogleCalendarScreen(),
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
