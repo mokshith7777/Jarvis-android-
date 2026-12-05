@@ -85,7 +85,7 @@ jobs:
           JARVIS_FIREBASE_ANDROID_APP_ID: ${{ vars.JARVIS_FIREBASE_ANDROID_APP_ID }}
           JARVIS_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.JARVIS_FIREBASE_MESSAGING_SENDER_ID }}
           JARVIS_FIREBASE_API_KEY: ${{ secrets.JARVIS_FIREBASE_API_KEY }}
-          JARVIS_GOOGLE_WEB_CLIENT_ID: ${{ vars.JARVIS_GOOGLE_WEB_CLIENT_ID }}
+          JARVIS_GOOGLE_WEB_CLIENT_ID: 332238280284-k42g65gfmg555ebmn5b1de34dlobqggq.apps.googleusercontent.com
         shell: bash
         run: |
           set -euo pipefail
@@ -95,8 +95,9 @@ jobs:
               exit 1
             fi
           done
-          if [[ "$JARVIS_GOOGLE_WEB_CLIENT_ID" != "${JARVIS_FIREBASE_MESSAGING_SENDER_ID}-"*.apps.googleusercontent.com ]]; then
-            echo "Google Web OAuth client ID does not match the configured Firebase project number." >&2
+          EXPECTED_GOOGLE_WEB_CLIENT_ID="332238280284-k42g65gfmg555ebmn5b1de34dlobqggq.apps.googleusercontent.com"
+          if [[ "$JARVIS_GOOGLE_WEB_CLIENT_ID" != "$EXPECTED_GOOGLE_WEB_CLIENT_ID" ]]; then
+            echo "Google OAuth client ID must exactly match the Web application client from the uploaded Firebase configuration." >&2
             exit 1
           fi
           echo "Firebase and Google OAuth build configuration is present."
@@ -130,7 +131,7 @@ jobs:
           JARVIS_FIREBASE_ANDROID_APP_ID: ${{ vars.JARVIS_FIREBASE_ANDROID_APP_ID }}
           JARVIS_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.JARVIS_FIREBASE_MESSAGING_SENDER_ID }}
           JARVIS_FIREBASE_API_KEY: ${{ secrets.JARVIS_FIREBASE_API_KEY }}
-          JARVIS_GOOGLE_WEB_CLIENT_ID: ${{ vars.JARVIS_GOOGLE_WEB_CLIENT_ID }}
+          JARVIS_GOOGLE_WEB_CLIENT_ID: 332238280284-k42g65gfmg555ebmn5b1de34dlobqggq.apps.googleusercontent.com
         run: |
           flutter build apk --release --split-per-abi \
             --dart-define=JARVIS_FIREBASE_PROJECT_ID="$JARVIS_FIREBASE_PROJECT_ID" \
@@ -146,7 +147,7 @@ jobs:
           JARVIS_FIREBASE_ANDROID_APP_ID: ${{ vars.JARVIS_FIREBASE_ANDROID_APP_ID }}
           JARVIS_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.JARVIS_FIREBASE_MESSAGING_SENDER_ID }}
           JARVIS_FIREBASE_API_KEY: ${{ secrets.JARVIS_FIREBASE_API_KEY }}
-          JARVIS_GOOGLE_WEB_CLIENT_ID: ${{ vars.JARVIS_GOOGLE_WEB_CLIENT_ID }}
+          JARVIS_GOOGLE_WEB_CLIENT_ID: 332238280284-k42g65gfmg555ebmn5b1de34dlobqggq.apps.googleusercontent.com
         run: |
           flutter build apk --debug --split-per-abi \
             --dart-define=JARVIS_FIREBASE_PROJECT_ID="$JARVIS_FIREBASE_PROJECT_ID" \
