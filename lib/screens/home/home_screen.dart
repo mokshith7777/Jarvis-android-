@@ -1150,13 +1150,78 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                               : Colors.blueGrey),
                                     ),
                                   ),
-                                  trailing: IconButton(
-                                    icon: const Icon(Icons.delete_outline, size: 18),
-                                    onPressed: () async {
-                                      await todoService.deleteTask(item.id);
-                                      setModalState(() {});
-                                      setState(() {});
-                                    },
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        tooltip: 'Edit task',
+                                        icon: const Icon(Icons.edit_outlined, size: 18),
+                                        onPressed: () async {
+                                          final controller = TextEditingController(text: item.title);
+                                          var editedPriority = item.priority;
+                                          final saved = await showDialog<bool>(
+                                            context: context,
+                                            builder: (dialogContext) => StatefulBuilder(
+                                              builder: (dialogContext, setDialogState) => AlertDialog(
+                                                title: const Text('Edit task'),
+                                                content: Column(
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    TextField(
+                                                      controller: controller,
+                                                      autofocus: true,
+                                                      textCapitalization: TextCapitalization.sentences,
+                                                      decoration: const InputDecoration(labelText: 'Task title'),
+                                                    ),
+                                                    const SizedBox(height: 12),
+                                                    DropdownButtonFormField<TodoPriority>(
+                                                      value: editedPriority,
+                                                      decoration: const InputDecoration(labelText: 'Priority'),
+                                                      items: TodoPriority.values.map((value) => DropdownMenuItem(
+                                                        value: value,
+                                                        child: Text(value.name.toUpperCase()),
+                                                      )).toList(),
+                                                      onChanged: (value) {
+                                                        if (value != null) setDialogState(() => editedPriority = value);
+                                                      },
+                                                    ),
+                                                  ],
+                                                ),
+                                                actions: [
+                                                  TextButton(
+                                                    onPressed: () => Navigator.pop(dialogContext, false),
+                                                    child: const Text('Cancel'),
+                                                  ),
+                                                  FilledButton(
+                                                    onPressed: () => Navigator.pop(dialogContext, controller.text.trim().isNotEmpty),
+                                                    child: const Text('Save'),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          );
+                                          if (saved == true) {
+                                            await todoService.updateTask(
+                                              item.id,
+                                              title: controller.text,
+                                              priority: editedPriority,
+                                            );
+                                            setModalState(() {});
+                                            setState(() {});
+                                          }
+                                          controller.dispose();
+                                        },
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Delete task',
+                                        icon: const Icon(Icons.delete_outline, size: 18),
+                                        onPressed: () async {
+                                          await todoService.deleteTask(item.id);
+                                          setModalState(() {});
+                                          setState(() {});
+                                        },
+                                      ),
+                                    ],
                                   ),
                                 );
                               },
