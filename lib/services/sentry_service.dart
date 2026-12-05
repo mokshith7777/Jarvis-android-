@@ -4,10 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'personality_service.dart';
 import 'settings_service.dart';
 import 'telegram_service.dart';
-import 'voice_service.dart';
 
 /// Explicit opt-in SENTRY. The native service never accesses the microphone.
 class SentryService extends ChangeNotifier {
@@ -36,9 +34,6 @@ class SentryService extends ChangeNotifier {
       _isArmed = await _channel.invokeMethod<bool>('startSentryMode') ?? false;
       _breachDetected = false;
       notifyListeners();
-      if (_isArmed) {
-        try { await VoiceService.instance.speak(PersonalityService.instance.getSentryAck(arm: true)); } catch (_) {}
-      }
       return _isArmed;
     } catch (e) {
       debugPrint('[SentryService] Arm failed: $e');
@@ -71,7 +66,6 @@ class SentryService extends ChangeNotifier {
     try {
       if (await _channel.invokeMethod<bool>('stopSentryMode') != true) return false;
       _isArmed = false; _breachDetected = false; notifyListeners();
-      try { await VoiceService.instance.speak(PersonalityService.instance.getSentryAck(arm: false)); } catch (_) {}
       return true;
     } catch (e) { debugPrint('[SentryService] Stop failed: $e'); return false; }
   }
