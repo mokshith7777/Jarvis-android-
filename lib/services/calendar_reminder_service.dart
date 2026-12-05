@@ -239,7 +239,9 @@ class CalendarReminderService extends ChangeNotifier {
     if (index >= 0) {
       _items[index].isCompleted = !_items[index].isCompleted;
       if (_items[index].isCompleted) {
-        await _notifications.cancel(id: id.hashCode & 0x7FFFFFFF);
+        if (_notificationsReady) {
+          await _notifications.cancel(id: id.hashCode & 0x7FFFFFFF);
+        }
       } else {
         await _scheduleNotification(_items[index]);
       }
