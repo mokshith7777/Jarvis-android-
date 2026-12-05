@@ -55,6 +55,7 @@ class TodoService extends ChangeNotifier {
   static const _storageKey = 'jarvis_todos_v1';
   final List<TodoItem> _items = [];
   bool _initialized = false;
+  Future<void>? _initializing;
 
   List<TodoItem> get items => List.unmodifiable(_items);
   List<TodoItem> get pendingItems =>
@@ -64,7 +65,12 @@ class TodoService extends ChangeNotifier {
 
   Future<void> init() async {
     if (_initialized) return;
-    _initialized = true;
+    if (_initializing != null) return _initializing;
+    _initializing = _load();
+    try { await _initializing; } finally { _initializing = null; }
+  }
+
+  Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_storageKey);
     if (raw != null && raw.isNotEmpty) {
@@ -82,6 +88,7 @@ class TodoService extends ChangeNotifier {
         }
       } catch (_) {}
     }
+    _initialized = true;
     notifyListeners();
   }
 
@@ -110,8 +117,9 @@ class TodoService extends ChangeNotifier {
     DateTime? dueDate,
   }) async {
     await init();
+    if (title.trim().isEmpty) throw ArgumentError.value(title, 'title', 'Task title cannot be empty.');
     final item = TodoItem(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      id: '${DateTime.now().microsecondsSinceEpoch}-${_items.length}',
       title: title.trim(),
       priority: priority,
       dueDate: dueDate,
@@ -120,6 +128,16 @@ class TodoService extends ChangeNotifier {
     _items.insert(0, item);
     await _persist();
     return item;
+  }
+
+  Future<void> updateTask(String id, {String? title, TodoPriority? priority, DateTime? dueDate, bool clearDueDate = false}) async {
+    await init();
+    final index = _items.indexWhere((item) => item.id == id);
+    if (index < 0) return;
+    final old = _items[index];
+    if (title != null && title.trim().isEmpty) throw ArgumentError.value(title, 'title', 'Task title cannot be empty.');
+    _items[index] = TodoItem(id: old.id, title: title?.trim() ?? old.title, priority: priority ?? old.priority, dueDate: clearDueDate ? null : (dueDate ?? old.dueDate), isDone: old.isDone, createdAt: old.createdAt);
+    await _persist();
   }
 
   /// Toggles task completion state.
