@@ -76,24 +76,40 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
   // they never fall through to the general-purpose AI task executor.
   final sentry = SentryService.instance;
   final sentryOn = RegExp(
-    r'^(?:/sentry(?:\s+on)?|(?:please\s+)?(?:turn on|enable|activate|arm)\s+(?:the\s+)?sentry(?:\s+protocol)?|sentry\s+(?:on|arm|activate))
-    final prompt = normalized.replaceFirst(
-      RegExp(r'^(generate|create|make)\s+(an?\s+)?image\s*(of|:)?\s*', caseSensitive: false), '');
-    if (prompt.trim().isEmpty) {
-      await telegram.sendMessage(chatId, 'Send an image prompt after "generate image".');
-      return;
+    r'^(?:/sentry(?:\s+on)?|(?:please\s+)?(?:turn on|enable|activate|arm)\s+(?:the\s+)?sentry(?:\s+protocol)?|sentry\s+(?:on|arm|activate))$',
+  ).hasMatch(lower);
+  final sentryOff = RegExp(
+    r'^(?:/sentry\s+off|(?:please\s+)?(?:turn off|disable|deactivate|disarm)\s+(?:the\s+)?sentry(?:\s+protocol)?|sentry\s+(?:off|disarm|deactivate))$',
+  ).hasMatch(lower);
+  final sentryStatus = RegExp(
+    r'^(?:/sentry\s+status|sentry\s+status|is\s+sentry\s+(?:on|armed|active)\??)$',
+  ).hasMatch(lower);
+  if (sentryOn) {
+    if (sentry.isArmed) {
+      await telegram.sendMessage(chatId, 'SENTRY is already armed.');
+    } else {
+      final armed = await sentry.armSentryFromRemote();
+      await telegram.sendMessage(
+        chatId,
+        armed
+            ? 'SENTRY armed. Front camera and location monitoring are active. Use "turn off SENTRY protocol" to disarm.'
+            : 'SENTRY could not be armed remotely. Open JARVIS on the device, grant Camera, Location and Notification permissions, then retry. Android may block camera foreground-service startup while JARVIS is in the background.',
+      );
     }
-    await telegram.sendMessage(chatId, 'Generating image on the configured local worker…');
-    try {
-      final result = await LocalWorkerService.instance.generateImage(prompt);
-      final path = result['output_path']?.toString() ?? '';
-      if (path.isEmpty) throw StateError('No output file returned.');
-      final bytes = await LocalWorkerService.instance.downloadOutput(path);
-      final sent = await telegram.sendPhoto(chatId, bytes, caption: 'JARVIS generated image');
-      if (!sent) await telegram.sendMessage(chatId, 'The image was generated, but Telegram could not deliver the file.');
-    } catch (_) {
-      await telegram.sendMessage(chatId, 'Image generation unavailable. Check the local worker and image model configuration in the Android app.');
-    }
+    return;
+  }
+  if (sentryOff) {
+    final stopped = await sentry.disarmSentry();
+    await telegram.sendMessage(
+      chatId,
+      stopped ? 'SENTRY disarmed. Camera and location monitoring stopped.' : 'SENTRY could not confirm shutdown. Open JARVIS and check SENTRY status.',
+    );
+    return;
+  }
+  if (sentryStatus) {
+    final nativeArmed = await const MethodChannel('com.mokshith.jarvis/accessibility')
+        .invokeMethod<bool>('isSentryArmed').catchError((_) => false);
+    await telegram.sendMessage(chatId, nativeArmed ? 'SENTRY status: ARMED.' : 'SENTRY status: DISARMED.');
     return;
   }
 
