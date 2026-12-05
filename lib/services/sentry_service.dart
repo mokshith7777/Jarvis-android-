@@ -113,7 +113,7 @@ class SentryService extends ChangeNotifier {
     if (ownerChat.isNotEmpty) {
       final timeFormatted = DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.now());
       final caption = '🚨 *J.A.R.V.I.S. SENTRY ALERT*\n'
-          '⚠️ *Unauthorized Movement Detected!*\n'
+          '⚠️ *Possible Movement Detected*\n'
           '⏱ *Timestamp*: $timeFormatted\n'
           '🛡 *Status*: Motion-sensor telemetry logged. Movement source is unverified; no camera capture.';
 
