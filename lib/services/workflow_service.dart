@@ -203,7 +203,7 @@ class WorkflowService extends ChangeNotifier {
           'guard my phone',
           'watch my phone',
         ],
-        description: 'Arms hardware motion sensors and front-camera security watchdog perimeter.',
+        description: 'Arms hardware motion sensors only. Camera capture is not enabled.',
         spokenConfirmation:
             'Sentry Protocol active, sir. Motion sensors armed. Security perimeter established.',
       ),
