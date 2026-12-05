@@ -79,6 +79,28 @@ jobs:
       - name: Run tests
         run: flutter test
 
+      - name: Validate Firebase and Google OAuth build configuration
+        env:
+          JARVIS_FIREBASE_PROJECT_ID: ${{ vars.JARVIS_FIREBASE_PROJECT_ID }}
+          JARVIS_FIREBASE_ANDROID_APP_ID: ${{ vars.JARVIS_FIREBASE_ANDROID_APP_ID }}
+          JARVIS_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.JARVIS_FIREBASE_MESSAGING_SENDER_ID }}
+          JARVIS_FIREBASE_API_KEY: ${{ secrets.JARVIS_FIREBASE_API_KEY }}
+          JARVIS_GOOGLE_WEB_CLIENT_ID: ${{ vars.JARVIS_GOOGLE_WEB_CLIENT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in JARVIS_FIREBASE_PROJECT_ID JARVIS_FIREBASE_ANDROID_APP_ID JARVIS_FIREBASE_MESSAGING_SENDER_ID JARVIS_FIREBASE_API_KEY JARVIS_GOOGLE_WEB_CLIENT_ID; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "Required Firebase/Google Actions configuration is missing: $name" >&2
+              exit 1
+            fi
+          done
+          if [[ "$JARVIS_GOOGLE_WEB_CLIENT_ID" != "${JARVIS_FIREBASE_MESSAGING_SENDER_ID}-"*.apps.googleusercontent.com ]]; then
+            echo "Google Web OAuth client ID does not match the configured Firebase project number." >&2
+            exit 1
+          fi
+          echo "Firebase and Google OAuth build configuration is present."
+
       - name: Configure release signing (optional)
         id: signing
         env:
@@ -104,11 +126,34 @@ jobs:
           JARVIS_RELEASE_STORE_PASSWORD: ${{ secrets.JARVIS_RELEASE_STORE_PASSWORD }}
           JARVIS_RELEASE_KEY_ALIAS: ${{ secrets.JARVIS_RELEASE_KEY_ALIAS }}
           JARVIS_RELEASE_KEY_PASSWORD: ${{ secrets.JARVIS_RELEASE_KEY_PASSWORD }}
-        run: flutter build apk --release --split-per-abi
+          JARVIS_FIREBASE_PROJECT_ID: ${{ vars.JARVIS_FIREBASE_PROJECT_ID }}
+          JARVIS_FIREBASE_ANDROID_APP_ID: ${{ vars.JARVIS_FIREBASE_ANDROID_APP_ID }}
+          JARVIS_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.JARVIS_FIREBASE_MESSAGING_SENDER_ID }}
+          JARVIS_FIREBASE_API_KEY: ${{ secrets.JARVIS_FIREBASE_API_KEY }}
+          JARVIS_GOOGLE_WEB_CLIENT_ID: ${{ vars.JARVIS_GOOGLE_WEB_CLIENT_ID }}
+        run: |
+          flutter build apk --release --split-per-abi \
+            --dart-define=JARVIS_FIREBASE_PROJECT_ID="$JARVIS_FIREBASE_PROJECT_ID" \
+            --dart-define=JARVIS_FIREBASE_ANDROID_APP_ID="$JARVIS_FIREBASE_ANDROID_APP_ID" \
+            --dart-define=JARVIS_FIREBASE_MESSAGING_SENDER_ID="$JARVIS_FIREBASE_MESSAGING_SENDER_ID" \
+            --dart-define=JARVIS_FIREBASE_API_KEY="$JARVIS_FIREBASE_API_KEY" \
+            --dart-define=JARVIS_GOOGLE_WEB_CLIENT_ID="$JARVIS_GOOGLE_WEB_CLIENT_ID"
 
       - name: Build installable debug APK when release key is not configured
         if: steps.signing.outputs.signed != 'true'
-        run: flutter build apk --debug --split-per-abi
+        env:
+          JARVIS_FIREBASE_PROJECT_ID: ${{ vars.JARVIS_FIREBASE_PROJECT_ID }}
+          JARVIS_FIREBASE_ANDROID_APP_ID: ${{ vars.JARVIS_FIREBASE_ANDROID_APP_ID }}
+          JARVIS_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.JARVIS_FIREBASE_MESSAGING_SENDER_ID }}
+          JARVIS_FIREBASE_API_KEY: ${{ secrets.JARVIS_FIREBASE_API_KEY }}
+          JARVIS_GOOGLE_WEB_CLIENT_ID: ${{ vars.JARVIS_GOOGLE_WEB_CLIENT_ID }}
+        run: |
+          flutter build apk --debug --split-per-abi \
+            --dart-define=JARVIS_FIREBASE_PROJECT_ID="$JARVIS_FIREBASE_PROJECT_ID" \
+            --dart-define=JARVIS_FIREBASE_ANDROID_APP_ID="$JARVIS_FIREBASE_ANDROID_APP_ID" \
+            --dart-define=JARVIS_FIREBASE_MESSAGING_SENDER_ID="$JARVIS_FIREBASE_MESSAGING_SENDER_ID" \
+            --dart-define=JARVIS_FIREBASE_API_KEY="$JARVIS_FIREBASE_API_KEY" \
+            --dart-define=JARVIS_GOOGLE_WEB_CLIENT_ID="$JARVIS_GOOGLE_WEB_CLIENT_ID"
 
       - name: Verify APK identity, ABI and signature
         id: verify
