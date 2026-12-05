@@ -79,7 +79,6 @@ class CalendarReminderService extends ChangeNotifier {
   }
 
   Future<void> _initialize() async {
-
     // Initialize local notifications
     const androidSettings =
         AndroidInitializationSettings('@mipmap/ic_launcher');
@@ -91,7 +90,7 @@ class CalendarReminderService extends ChangeNotifier {
       tzdata.initializeTimeZones();
       final zone = await FlutterTimezone.getLocalTimezone();
       tz.setLocalLocation(tz.getLocation(zone.identifier));
-    } catch (_) {}
+    } catch (error) { debugPrint('[CalendarReminderService] Notification initialization failed: $error'); }
 
     // Load persisted items
     final prefs = await SharedPreferences.getInstance();
@@ -114,7 +113,6 @@ class CalendarReminderService extends ChangeNotifier {
 
     _sortItems();
     _initialized = true;
-    // Restore future reminders after process death or device reboot.
     for (final item in _items.where((i) => !i.isCompleted && i.dateTime.isAfter(DateTime.now()))) {
       await _scheduleNotification(item);
     }
@@ -178,7 +176,9 @@ class CalendarReminderService extends ChangeNotifier {
       await _notifications.zonedSchedule(
         id: notifId,
         title: item.isReminder ? 'Reminder: ${item.title}' : 'Calendar: ${item.title}',
-        body: item.description.isNotEmpty ? item.description : DateFormat('h:mm a').format(item.dateTime),
+        body: item.description.isNotEmpty
+            ? item.description
+            : DateFormat('h:mm a').format(item.dateTime),
         scheduledDate: tz.TZDateTime.from(item.dateTime, tz.local),
         notificationDetails: const NotificationDetails(
           android: AndroidNotificationDetails(
@@ -191,8 +191,109 @@ class CalendarReminderService extends ChangeNotifier {
         ),
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       );
-    } catch (error) {
-      debugPrint('[CalendarReminderService] Schedule failed for ${item.id}: $error');
+    } catch (error) { debugPrint('[CalendarReminderService] Scheduling failed: $error'); }
+  }
+
+  /// Deletes an item by ID.
+  Future<void> deleteItem(String id) async {
+    await init();
+    final index = _items.indexWhere((i) => i.id == id);
+    if (index >= 0) await _notifications.cancel(id: _items[index].id.hashCode & 0x7FFFFFFF);
+    _items.removeWhere((i) => i.id == id);
+    await _persist();
+  }
+
+  /// Reschedules an item to a new date and time.
+  Future<CalendarItem?> rescheduleItem(String id, DateTime newDateTime) async {
+    await init();
+    final index = _items.indexWhere((i) => i.id == id);
+    if (index < 0) return null;
+    final old = _items[index];
+    final updated = CalendarItem(
+      id: old.id,
+      title: old.title,
+      description: old.description,
+      dateTime: newDateTime,
+      durationMinutes: old.durationMinutes,
+      isReminder: old.isReminder,
+      isCompleted: false,
+    );
+    _items[index] = updated;
+    await _notifications.cancel(id: id.hashCode & 0x7FFFFFFF);
+    _sortItems();
+    await _persist();
+    await _scheduleNotification(updated);
+    return updated;
+  }
+
+  /// Marks a reminder/task as completed.
+  Future<void> toggleCompleted(String id) async {
+    await init();
+    final index = _items.indexWhere((i) => i.id == id);
+    if (index >= 0) {
+      _items[index].isCompleted = !_items[index].isCompleted;
+      if (_items[index].isCompleted) {
+        await _notifications.cancel(id: id.hashCode & 0x7FFFFFFF);
+      } else {
+        await _scheduleNotification(_items[index]);
+      }
+      await _persist();
     }
   }
 
+  /// Returns items scheduled for today.
+  List<CalendarItem> getTodayItems() {
+    final now = DateTime.now();
+    return _items.where((i) {
+      return i.dateTime.year == now.year &&
+          i.dateTime.month == now.month &&
+          i.dateTime.day == now.day &&
+          !i.isCompleted;
+    }).toList();
+  }
+
+  /// Natural spoken briefing of today's schedule for JARVIS vocalization.
+  String getTodayBriefingSpoken() {
+    final today = getTodayItems();
+    if (today.isEmpty) {
+      return 'You have a clear calendar today, sir. No scheduled appointments or pending reminders.';
+    }
+
+    final count = today.length;
+    final buffer = StringBuffer('You have $count ${count == 1 ? 'item' : 'items'} on your schedule today, sir: ');
+    for (var i = 0; i < today.length; i++) {
+      final item = today[i];
+      final timeStr = DateFormat('h:mm a').format(item.dateTime);
+      buffer.write('${item.title} at $timeStr');
+      if (i < today.length - 1) buffer.write(', and ');
+    }
+    buffer.write('.');
+    return buffer.toString();
+  }
+
+  /// Opens the native Android Calendar app prefilled with event details.
+  Future<bool> openNativeCalendarInsert({
+    required String title,
+    required DateTime beginTime,
+    int durationMinutes = 60,
+  }) async {
+    final beginMs = beginTime.millisecondsSinceEpoch;
+    final endTime = beginTime.add(Duration(minutes: durationMinutes));
+    final endMs = endTime.millisecondsSinceEpoch;
+
+    // Content provider intent URI for Android Calendar
+    final uri = Uri.parse(
+      'content://com.android.calendar/time/$beginMs?title=${Uri.encodeComponent(title)}&endTime=$endMs',
+    );
+    try {
+      final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (launched) return true;
+    } catch (_) {}
+
+    // Fallback: Google Calendar web URL
+    final gcalUrl = Uri.parse(
+      'https://calendar.google.com/calendar/render?action=TEMPLATE&text=${Uri.encodeComponent(title)}',
+    );
+    return launchUrl(gcalUrl, mode: LaunchMode.externalApplication);
+  }
+}
