@@ -37,15 +37,18 @@ class SettingsService extends ChangeNotifier {
 
   Future<void> init() async {
     _prefs ??= await SharedPreferences.getInstance();
-    // Migrate credentials from legacy preferences into Android Keystore-backed storage.
-    _apiKeyCache = await _vault.read(key: 'ai_api_key') ?? '';
-    if (_apiKeyCache.isEmpty) {
-      _apiKeyCache = _prefs?.getString('ai_api_key') ?? '';
-      if (_apiKeyCache.isNotEmpty) {
-        await _vault.write(key: 'ai_api_key', value: _apiKeyCache);
-        await _prefs?.remove('ai_api_key');
-      }
+    // Migrate the legacy single API key into the selected provider's
+    // Android Keystore entry. Each provider now retains its own credential.
+    final legacyApiKey = await _vault.read(key: 'ai_api_key') ??
+        _prefs?.getString('ai_api_key') ?? '';
+    final selectedProviderKey = _providerApiKeyStorageKey(provider);
+    _apiKeyCache = await _vault.read(key: selectedProviderKey) ?? '';
+    if (_apiKeyCache.isEmpty && legacyApiKey.isNotEmpty) {
+      await _vault.write(key: selectedProviderKey, value: legacyApiKey);
+      _apiKeyCache = legacyApiKey;
     }
+    await _vault.delete(key: 'ai_api_key');
+    await _prefs?.remove('ai_api_key');
     _homeAssistantTokenCache = await _vault.read(key: 'home_assistant_token') ?? '';
     if (_homeAssistantTokenCache.isEmpty) {
       _homeAssistantTokenCache = _prefs?.getString('smart_home_ha_token') ?? '';
@@ -140,8 +143,16 @@ class SettingsService extends ChangeNotifier {
   };
 
   String get provider => _prefs?.getString('ai_provider') ?? 'jarvis_local';
+
+  String _providerApiKeyStorageKey(String providerId) =>
+      'ai_api_key_provider_${providerId.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_')}';
+
   Future<void> setProvider(String value) async {
+    if (!providers.containsKey(value)) {
+      throw ArgumentError.value(value, 'value', 'Unsupported AI provider');
+    }
     await _prefs?.setString('ai_provider', value);
+    _apiKeyCache = await _vault.read(key: _providerApiKeyStorageKey(value)) ?? '';
     final preset = providers[value];
     if (preset != null && preset.baseUrl.isNotEmpty) {
       await _prefs?.setString('ai_base_url', preset.baseUrl);
@@ -160,13 +171,18 @@ class SettingsService extends ChangeNotifier {
   }
 
   String get apiKey => _apiKeyCache;
+
+  /// Saves the credential only for the currently selected provider.
+  /// Secrets never enter SharedPreferences or the repository.
   Future<void> setApiKey(String value) async {
     _apiKeyCache = value.trim();
+    final storageKey = _providerApiKeyStorageKey(provider);
     if (_apiKeyCache.isEmpty) {
-      await _vault.delete(key: 'ai_api_key');
+      await _vault.delete(key: storageKey);
     } else {
-      await _vault.write(key: 'ai_api_key', value: _apiKeyCache);
+      await _vault.write(key: storageKey, value: _apiKeyCache);
     }
+    await _vault.delete(key: 'ai_api_key');
     await _prefs?.remove('ai_api_key');
     notifyListeners();
   }

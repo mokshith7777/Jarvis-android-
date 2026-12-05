@@ -84,6 +84,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (_settings.provider != _lastSyncedProvider) {
       _lastSyncedProvider = _settings.provider;
       _baseUrlController.text = _settings.baseUrl;
+      _apiKeyController.text = _settings.apiKey;
       _modelController.text = _settings.model;
     }
     setState(() {});
