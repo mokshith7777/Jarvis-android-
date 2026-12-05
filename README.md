@@ -17,7 +17,7 @@ Download APK builds from [GitHub Releases](https://github.com/mokshith7777/Jarvi
 GitHub **Packages is not used** for this project. APK distribution is via Releases and workflow artifacts; no container or package registry is published. Do not install workflow artifacts as production builds.
 
 - Latest public release: [v3.3.1](https://github.com/mokshith7777/Jarvis-android-/releases/tag/v3.3.1)
-- Current source version: 3.4.0+340 (development; CI build pending).
+- Current source version: 3.5.0+350 (development; CI build pending).
 - Existing public v3.3.1 APK is debug-signed and for testing only; it is not a production signing baseline.
 - Release publication requires a privately-held signing key and the pinned `JARVIS_RELEASE_CERT_SHA256` certificate fingerprint. Debug and signed-but-unverified workflow artifacts are test-only and are never published as production Releases.
 
