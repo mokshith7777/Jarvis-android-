@@ -46,6 +46,27 @@ class SentryService extends ChangeNotifier {
     }
   }
 
+  /// Telegram remote arming never opens Android permission dialogs in the
+  /// background. Permissions must already have been granted on the device.
+  Future<bool> armSentryFromRemote() async {
+    try {
+      final camera = await Permission.camera.status;
+      final location = await Permission.locationWhenInUse.status;
+      final notification = defaultTargetPlatform == TargetPlatform.android
+          ? await Permission.notification.status
+          : PermissionStatus.granted;
+      if (!camera.isGranted || !location.isGranted || !notification.isGranted) {
+        return false;
+      }
+      _isArmed = await _channel.invokeMethod<bool>('startSentryMode') ?? false;
+      notifyListeners();
+      return _isArmed;
+    } catch (e) {
+      debugPrint('[SentryService] Remote arm failed: $e');
+      return false;
+    }
+  }
+
   Future<bool> disarmSentry() async {
     try {
       if (await _channel.invokeMethod<bool>('stopSentryMode') != true) return false;

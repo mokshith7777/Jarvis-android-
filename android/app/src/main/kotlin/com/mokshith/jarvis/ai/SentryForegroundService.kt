@@ -114,8 +114,12 @@ class SentryForegroundService : Service(), SensorEventListener {
   if(!allowed(Manifest.permission.CAMERA)){done(ByteArray(0));return}
   val h=worker?:run{done(ByteArray(0));return}
   try{
-   val id=cameras?.cameraIdList?.firstOrNull{cameras?.getCameraCharacteristics(it)?.get(CameraCharacteristics.LENS_FACING)==CameraCharacteristics.LENS_FACING_BACK}?:cameras?.cameraIdList?.firstOrNull()
-   if(id==null){done(ByteArray(0));return}
+   // SENTRY evidence must use the user-requested front-facing camera only.
+   // Never fall back to the rear camera if no front camera is available.
+   val id=cameras?.cameraIdList?.firstOrNull{
+    cameras?.getCameraCharacteristics(it)?.get(CameraCharacteristics.LENS_FACING)==CameraCharacteristics.LENS_FACING_FRONT
+   }
+   if(id==null){android.util.Log.w("SENTRY","Front camera unavailable");done(ByteArray(0));return}
    cameras?.openCamera(id,object:CameraDevice.StateCallback(){
     override fun onOpened(d:CameraDevice){
      camera=d;val r=ImageReader.newInstance(1280,720,ImageFormat.JPEG,2);reader=r
