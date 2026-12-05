@@ -17,8 +17,10 @@ class GoogleCalendarService extends ChangeNotifier {
 
   // Supply the Web OAuth client ID created in the SAME Google Cloud/Firebase
   // project as this app. Never reuse a client ID from another project.
-  static const String _webClientId =
-      String.fromEnvironment('JARVIS_GOOGLE_WEB_CLIENT_ID');
+  static const String _webClientId = String.fromEnvironment(
+      'JARVIS_GOOGLE_WEB_CLIENT_ID',
+      defaultValue: '332238280284-k42g65gfmg555ebmn5b1de34dlobqggq.apps.googleusercontent.com',
+    );
   static const String _calendarScope =
       'https://www.googleapis.com/auth/calendar.events';
   // Firebase Android app configuration is injected at build time. This keeps
