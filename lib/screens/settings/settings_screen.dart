@@ -416,12 +416,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          GlassTextField(
-            controller: _modelController,
-            labelText: 'Model',
-            hintText: 'Local mode needs no key; cloud providers may require one',
-            prefixIcon: const Icon(Icons.psychology_outlined, size: 20),
-          ),
+          if (_settings.provider == 'jarvis_local') ...[
+            DropdownButtonFormField<String>(
+              value: SettingsService.localModelProfiles.containsKey(_modelController.text)
+                  ? _modelController.text
+                  : 'jarvis-local',
+              isExpanded: true,
+              decoration: InputDecoration(
+                labelText: 'JARVIS Local model',
+                prefixIcon: const Icon(Icons.psychology_outlined, size: 20),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              items: [
+                for (final entry in SettingsService.localModelProfiles.entries)
+                  DropdownMenuItem<String>(
+                    value: entry.key,
+                    child: Text(entry.value.label),
+                  ),
+              ],
+              onChanged: (value) {
+                if (value != null) _modelController.text = value;
+              },
+            ),
+            const SizedBox(height: 7),
+            Text(
+              SettingsService.localModelProfiles[
+                    SettingsService.localModelProfiles.containsKey(_modelController.text)
+                        ? _modelController.text
+                        : 'jarvis-local']!
+                  .description,
+              style: TextStyle(
+                fontSize: 11.5,
+                height: 1.4,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ] else
+            GlassTextField(
+              controller: _modelController,
+              labelText: 'Model',
+              hintText: 'Enter the model ID provided by your AI service',
+              prefixIcon: const Icon(Icons.psychology_outlined, size: 20),
+            ),
           const SizedBox(height: 16),
           // Save button with liquid glass styling
           SizedBox(
