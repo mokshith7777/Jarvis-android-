@@ -1399,8 +1399,14 @@ The user is viewing an article or screen on their device and requested an execut
           .post(uri, headers: headers, body: body)
           .timeout(const Duration(seconds: 60));
     } on TimeoutException {
+      if (settings.provider == 'jarvis_local') {
+        throw const AiException('Termux worker is not responding. Open Termux, start the JARVIS worker, and try again.');
+      }
       throw const AiException('Request timed out after 60s.');
     } catch (e) {
+      if (settings.provider == 'jarvis_local') {
+        throw const AiException('Termux worker offline. Open Termux and start the JARVIS local worker at 127.0.0.1:9000.');
+      }
       throw AiException('Network error: $e');
     }
 
