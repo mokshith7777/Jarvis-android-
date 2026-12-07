@@ -143,8 +143,15 @@ def ensure_llama(model_id="jarvis-local"):
             stop_llama()
         # Read MemAvailable only after the previous process has exited. If the
         # kernel value cannot be read, fail closed rather than assuming RAM is free.
-        ram = available_ram_mb()
         required_ram = int(profile["min_free_ram_mb"])
+        # Process exit is synchronous above; allow the kernel a short window
+        # to reclaim pages before deciding whether the next model can fit.
+        ram = available_ram_mb()
+        for _ in range(10):
+            if ram >= required_ram:
+                break
+            time.sleep(0.5)
+            ram = available_ram_mb()
         if ram <= 0:
             raise HTTPException(
                 503,
@@ -154,7 +161,8 @@ def ensure_llama(model_id="jarvis-local"):
             raise HTTPException(
                 503,
                 f"{profile['label']} requires at least {required_ram} MB currently available RAM; "
-                f"this device reports {ram} MB. Close other apps or choose a smaller model.",
+                f"this device reports {ram} MB after unloading the previous model. "
+                "Close other apps or choose a smaller model.",
             )
         llama_process = subprocess.Popen([
             LLAMA, "-m", model_path, "--host", "127.0.0.1", "--port", str(LLAMA_PORT),
