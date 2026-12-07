@@ -453,6 +453,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.info_outline_rounded, size: 15,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    'Requires Termux and the JARVIS worker running on this device. Local models will not work when the worker is offline.',
+                    style: TextStyle(
+                      fontSize: 11,
+                      height: 1.35,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ] else
             GlassTextField(
               controller: _modelController,
