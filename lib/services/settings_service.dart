@@ -86,6 +86,12 @@ class SettingsService extends ChangeNotifier {
       }
       await _prefs?.setBool('local_index_ai_provider_migration_v1', true);
     }
+    // Migrate the former demo/index model identifier to the first real
+    // llama.cpp model profile without disturbing other provider selections.
+    if (_prefs?.getString('ai_provider') == 'jarvis_local' &&
+        _prefs?.getString('ai_model') == 'local-vision') {
+      await _prefs?.setString('ai_model', 'jarvis-local');
+    }
     // Ensure system prompt is enabled so models always receive the agent action grammar
     if (_prefs?.getBool('ai_use_system_prompt') != true) {
       await _prefs?.setBool('ai_use_system_prompt', true);
@@ -96,13 +102,26 @@ class SettingsService extends ChangeNotifier {
   // AI provider
   // ------------------------------------------------------------------
 
+  /// JARVIS-branded model profiles exposed by the local llama.cpp worker.
+  /// The model weights are downloaded separately into Termux storage.
+  static const Map<String, ({String label, String description})> localModelProfiles = {
+    'jarvis-local': (
+      label: 'JARVIS Local',
+      description: 'Lightweight everyday chat and basic assistance.',
+    ),
+    'jarvis-local-high': (
+      label: 'JARVIS Local High',
+      description: 'Higher-capacity general chat, coding assistance and analysis. Requires substantially more free RAM.',
+    ),
+  };
+
   /// Well-known OpenAI-compatible providers.
   static const Map<String, ({String label, String baseUrl, String model})>
   providers = {
     'jarvis_local': (
-      label: 'JARVIS Local Index AI',
+      label: 'JARVIS Local',
       baseUrl: 'http://127.0.0.1:9000/v1',
-      model: 'local-vision',
+      model: 'jarvis-local',
     ),
     'deepseek': (
       label: 'DeepSeek',
@@ -361,8 +380,9 @@ class SettingsService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Local-First Privacy Mode: forces on-device processing via local Ollama
-  /// (127.0.0.1:11434) and offline voice synthesis, zero cloud data leakage.
+  /// Local-First Privacy Mode: routes chat to the loopback-only JARVIS
+  /// Termux worker (127.0.0.1:9000), which runs llama.cpp with local GGUF
+  /// weights. Offline voice synthesis is selected separately.
   bool get localFirstPrivacyMode =>
       _prefs?.getBool('local_first_privacy_mode') ?? false;
   Future<void> setLocalFirstPrivacyMode(bool value) async {

@@ -14,7 +14,7 @@ import time
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote_plus, urlparse, parse_qs
-from urllib.request import Request, urlopen, build_opener, HTTPRedirectHandler
+from urllib.request import Request as UrlRequest, urlopen, build_opener, HTTPRedirectHandler
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
@@ -24,6 +24,9 @@ HOST = "127.0.0.1"
 PORT = int(os.getenv("JARVIS_WORKER_PORT", "9000"))
 LLAMA_PORT = int(os.getenv("JARVIS_LLAMA_PORT", "9001"))
 MODEL = os.getenv("JARVIS_MODEL_PATH", "")
+MODEL_HIGH = os.getenv("JARVIS_MODEL_HIGH_PATH", "")
+LOCAL_MIN_FREE_RAM_MB = int(os.getenv("JARVIS_LOCAL_MIN_FREE_RAM_MB", "1200"))
+HIGH_MIN_FREE_RAM_MB = int(os.getenv("JARVIS_HIGH_MIN_FREE_RAM_MB", "4096"))
 LLAMA = os.getenv("LLAMA_SERVER_BIN", shutil.which("llama-server") or "llama-server")
 SD = os.getenv("SD_CLI_BIN", shutil.which("sd-cli") or "sd-cli")
 SD_MODEL = os.getenv("SD_MODEL_PATH", "")
@@ -36,9 +39,34 @@ OUT.mkdir(parents=True, exist_ok=True)
 app = FastAPI(title="JARVIS Local Worker", version="3.0.0")
 lock = threading.RLock()
 llama_process = None
+active_model_id = None
+
+# User-facing model names are deliberately JARVIS-branded. The underlying
+# GGUF filenames stay in Termux storage and are never bundled into the APK.
+def model_profiles():
+    return {
+        "jarvis-local": {
+            "label": "JARVIS Local",
+            "path": MODEL,
+            "min_free_ram_mb": LOCAL_MIN_FREE_RAM_MB,
+        },
+        "jarvis-local-high": {
+            "label": "JARVIS Local High",
+            "path": MODEL_HIGH,
+            "min_free_ram_mb": HIGH_MIN_FREE_RAM_MB,
+        },
+    }
+
+def resolve_model_id(model_id):
+    # Preserve settings saved by earlier JARVIS builds.
+    if model_id == "local-vision":
+        return "jarvis-local"
+    if model_id not in model_profiles():
+        raise HTTPException(400, "Unknown JARVIS Local model profile.")
+    return model_id
 
 class ChatBody(BaseModel):
-    model: str = "local-vision"
+    model: str = "jarvis-local"
     messages: list[dict]
     max_tokens: int = 1024
     temperature: float = 0.2
@@ -87,7 +115,7 @@ def run_cmd(args, timeout=3600):
         raise HTTPException(504, "Timed out running " + args[0]) from exc
 
 def stop_llama():
-    global llama_process
+    global llama_process, active_model_id
     if llama_process is not None and llama_process.poll() is None:
         llama_process.terminate()
         try:
@@ -96,30 +124,62 @@ def stop_llama():
             llama_process.kill()
             llama_process.wait(timeout=5)
     llama_process = None
+    active_model_id = None
 
-def ensure_llama():
-    global llama_process
+def ensure_llama(model_id="jarvis-local"):
+    global llama_process, active_model_id
+    selected_id = resolve_model_id(model_id)
+    profile = model_profiles()[selected_id]
+    model_path = profile["path"]
+    if not model_path or not Path(model_path).is_file():
+        env_name = "JARVIS_MODEL_PATH" if selected_id == "jarvis-local" else "JARVIS_MODEL_HIGH_PATH"
+        raise HTTPException(503, f"{profile['label']} is not installed. Set {env_name} to its GGUF file.")
     with lock:
-        if llama_process is not None and llama_process.poll() is None:
+        running = llama_process is not None and llama_process.poll() is None
+        if running and active_model_id == selected_id:
             return
-        if not MODEL or not Path(MODEL).is_file():
-            raise HTTPException(503, "Set JARVIS_MODEL_PATH to a local GGUF model.")
+        # Only one model is resident at a time on mobile hardware.
+        if running or active_model_id is not None:
+            stop_llama()
+        # Read MemAvailable only after the previous process has exited. If the
+        # kernel value cannot be read, fail closed rather than assuming RAM is free.
+        required_ram = int(profile["min_free_ram_mb"])
+        # Process exit is synchronous above; allow the kernel a short window
+        # to reclaim pages before deciding whether the next model can fit.
         ram = available_ram_mb()
-        if ram and ram < int(os.getenv("JARVIS_MIN_FREE_RAM_MB", "1200")):
-            raise HTTPException(503, "Insufficient free RAM to load the model safely.")
+        for _ in range(10):
+            if ram >= required_ram:
+                break
+            time.sleep(0.5)
+            ram = available_ram_mb()
+        if ram <= 0:
+            raise HTTPException(
+                503,
+                "Unable to read currently available RAM; refusing to start a model safely.",
+            )
+        if ram < required_ram:
+            raise HTTPException(
+                503,
+                f"{profile['label']} requires at least {required_ram} MB currently available RAM; "
+                f"this device reports {ram} MB after unloading the previous model. "
+                "Close other apps or choose a smaller model.",
+            )
         llama_process = subprocess.Popen([
-            LLAMA, "-m", MODEL, "--host", "127.0.0.1", "--port", str(LLAMA_PORT),
+            LLAMA, "-m", model_path, "--host", "127.0.0.1", "--port", str(LLAMA_PORT),
             "-c", os.getenv("JARVIS_CONTEXT_SIZE", "2048"),
             "-ngl", os.getenv("JARVIS_GPU_LAYERS", "0")
         ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        active_model_id = selected_id
         for _ in range(60):
             if llama_process.poll() is not None:
+                active_model_id = None
                 raise HTTPException(503, "llama-server exited during model startup.")
             try:
                 with urlopen("http://127.0.0.1:" + str(LLAMA_PORT) + "/health", timeout=1):
                     return
             except Exception:
                 time.sleep(1)
+        stop_llama()
         raise HTTPException(504, "llama-server did not become ready.")
 
 class PageText(HTMLParser):
@@ -167,7 +227,7 @@ class ValidatingRedirectHandler(HTTPRedirectHandler):
 
 def extract_page(url):
     validate_public_http_url(url)
-    req = Request(url, headers={"User-Agent": "Mozilla/5.0 JARVISLocal/3.0"})
+    req = UrlRequest(url, headers={"User-Agent": "Mozilla/5.0 JARVISLocal/3.0"})
     opener = build_opener(ValidatingRedirectHandler())
     try:
         with opener.open(req, timeout=15) as response:
@@ -185,12 +245,23 @@ def health():
     sd_model_ready = bool(SD_MODEL and Path(SD_MODEL).is_file())
     sd_cli_ready = bool(sd_cli_path)
     ffmpeg_ready = bool(ffmpeg_path)
+    profiles = model_profiles()
+    model_status = {
+        model_id: {
+            "label": profile["label"],
+            "configured": bool(profile["path"] and Path(profile["path"]).is_file()),
+            "min_free_ram_mb": profile["min_free_ram_mb"],
+        }
+        for model_id, profile in profiles.items()
+    }
     return {
         "ok": True,
         "worker": "jarvis-local",
-        "version": "3.1.0",
+        "version": "3.2.0",
         "llama_running": bool(llama_process is not None and llama_process.poll() is None),
-        "model_configured": bool(MODEL and Path(MODEL).is_file()),
+        "active_model": active_model_id,
+        "model_configured": any(item["configured"] for item in model_status.values()),
+        "models": model_status,
         "sd_cli_available": sd_cli_ready,
         "sd_model_configured": sd_model_ready,
         "ffmpeg_available": ffmpeg_ready,
@@ -199,11 +270,30 @@ def health():
         "output_dir": str(OUT),
     }
 
+@app.get("/v1/models")
+def list_models():
+    profiles = model_profiles()
+    return {
+        "object": "list",
+        "data": [
+            {
+                "id": model_id,
+                "object": "model",
+                "owned_by": "jarvis",
+                "configured": bool(profile["path"] and Path(profile["path"]).is_file()),
+                "min_free_ram_mb": profile["min_free_ram_mb"],
+            }
+            for model_id, profile in profiles.items()
+        ],
+    }
+
 @app.post("/v1/chat/completions")
 def chat(body: ChatBody):
-    ensure_llama()
+    selected_id = resolve_model_id(body.model)
+    ensure_llama(selected_id)
+    payload = {**body.model_dump(), "model": selected_id, "stream": False}
     req = Request("http://127.0.0.1:" + str(LLAMA_PORT) + "/v1/chat/completions",
-        data=json.dumps({**body.model_dump(), "stream": False}).encode(),
+        data=json.dumps(payload).encode(),
         headers={"Content-Type": "application/json"}, method="POST")
     try:
         with urlopen(req, timeout=300) as response:
