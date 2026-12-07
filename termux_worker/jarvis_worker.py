@@ -14,7 +14,7 @@ import time
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote_plus, urlparse, parse_qs
-from urllib.request import Request, urlopen, build_opener, HTTPRedirectHandler
+from urllib.request import Request as UrlRequest, urlopen, build_opener, HTTPRedirectHandler
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
@@ -212,7 +212,7 @@ class ValidatingRedirectHandler(HTTPRedirectHandler):
 
 def extract_page(url):
     validate_public_http_url(url)
-    req = Request(url, headers={"User-Agent": "Mozilla/5.0 JARVISLocal/3.0"})
+    req = UrlRequest(url, headers={"User-Agent": "Mozilla/5.0 JARVISLocal/3.0"})
     opener = build_opener(ValidatingRedirectHandler())
     try:
         with opener.open(req, timeout=15) as response:
