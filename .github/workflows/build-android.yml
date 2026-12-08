@@ -34,7 +34,7 @@ jobs:
       apk_name: ${{ steps.verify.outputs.apk_name }}
       artifact_name: ${{ steps.verify.outputs.artifact_name }}
       sha256: ${{ steps.verify.outputs.sha256 }}
-      release_signed: ${{ steps.signing.outputs.signed }}
+      release_signed: ${{ steps.signing.outputs.signed == 'true' && steps.firebase.outputs.configured == 'true' }}
       release_verified: ${{ steps.verify.outputs.release_verified }}
       apk_signed: ${{ steps.verify.outputs.signed }}
     runs-on: ubuntu-latest
@@ -129,19 +129,26 @@ jobs:
           fi
 
       - name: Inject and verify Firebase Android configuration
+        id: firebase
         env:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
-          RELEASE_SIGNED: ${{ steps.signing.outputs.signed }}
+          RELEASE_SIGNED: ${{ steps.signing.outputs.signed == 'true' && steps.firebase.outputs.configured == 'true' }}
           KEYSTORE_PATH: ${{ runner.temp }}/jarvis-release.jks
           STORE_PASSWORD: ${{ secrets.JARVIS_RELEASE_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.JARVIS_RELEASE_KEY_ALIAS }}
           JARVIS_GOOGLE_WEB_CLIENT_ID: 332238280284-k42g65gfmg555ebmn5b1de34dlobqggq.apps.googleusercontent.com
+          RELEASE_EVENT: ${{ github.ref_type }}
         shell: bash
         run: |
           set -euo pipefail
           if [[ -z "${GOOGLE_SERVICES_JSON_BASE64:-}" ]]; then
-            echo "GOOGLE_SERVICES_JSON_BASE64 is required for the jarvis-android77 Android app." >&2
-            exit 1
+            if [[ "$RELEASE_EVENT" == "tag" ]]; then
+              echo "Production release blocked: add GOOGLE_SERVICES_JSON_BASE64 for jarvis-android77." >&2
+              exit 1
+            fi
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Firebase Android JSON is not configured. Building a debug-only validation APK using the supplied Firebase Dart options; no production release will be signed or published."
+            exit 0
           fi
           printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
           python3 - <<'PY'
@@ -198,9 +205,10 @@ jobs:
                   raise SystemExit("Firebase Android OAuth SHA-1 does not match the release signing certificate")
           print("Firebase project, package, OAuth clients and signing certificate verified.")
           PY
+          echo "configured=true" >> "$GITHUB_OUTPUT"
 
       - name: Build signed release APK
-        if: steps.signing.outputs.signed == 'true'
+        if: steps.signing.outputs.signed == 'true' && steps.firebase.outputs.configured == 'true'
         env:
           JARVIS_RELEASE_KEYSTORE_PATH: ${{ format('{0}/jarvis-release.jks', runner.temp) }}
           JARVIS_RELEASE_STORE_PASSWORD: ${{ secrets.JARVIS_RELEASE_STORE_PASSWORD }}
@@ -220,7 +228,7 @@ jobs:
             --dart-define=JARVIS_GOOGLE_WEB_CLIENT_ID="$JARVIS_GOOGLE_WEB_CLIENT_ID"
 
       - name: Build installable debug APK when release key is not configured
-        if: steps.signing.outputs.signed != 'true'
+        if: steps.signing.outputs.signed != 'true' || steps.firebase.outputs.configured != 'true'
         env:
           JARVIS_FIREBASE_PROJECT_ID: ${{ vars.JARVIS_FIREBASE_PROJECT_ID }}
           JARVIS_FIREBASE_ANDROID_APP_ID: ${{ vars.JARVIS_FIREBASE_ANDROID_APP_ID }}
