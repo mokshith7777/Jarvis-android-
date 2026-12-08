@@ -146,6 +146,31 @@ class GoogleCalendarService extends ChangeNotifier {
     }
   }
 
+  /// Returns an existing Calendar access token, or requests Calendar
+  /// authorization only when the caller explicitly allows an interactive flow.
+  ///
+  /// Firebase sign-in alone does not grant Calendar access. If the app was
+  /// restarted and the in-memory Google account is unavailable, the user must
+  /// reconnect before authorizing Calendar again.
+  Future<String?> getCalendarAccessToken({
+    bool interactiveIfNeeded = false,
+  }) async {
+    await initialize();
+
+    final currentToken = _accessToken;
+    if (currentToken != null && currentToken.isNotEmpty) {
+      return currentToken;
+    }
+
+    if (!interactiveIfNeeded) return null;
+
+    await authorizeCalendar();
+    final authorizedToken = _accessToken;
+    return authorizedToken == null || authorizedToken.isEmpty
+        ? null
+        : authorizedToken;
+  }
+
   /// Requests the Calendar scope only after the user taps the authorization
   /// control. This remains a separate consent step from Firebase sign-in.
   Future<void> authorizeCalendar() async {
