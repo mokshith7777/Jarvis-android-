@@ -120,6 +120,77 @@ jobs:
             echo "Signing secrets missing; build will be unsigned and will not be published as a release."
           fi
 
+      - name: Inject and verify Firebase Android configuration
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          RELEASE_SIGNED: ${{ steps.signing.outputs.signed }}
+          KEYSTORE_PATH: ${{ runner.temp }}/jarvis-release.jks
+          STORE_PASSWORD: ${{ secrets.JARVIS_RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.JARVIS_RELEASE_KEY_ALIAS }}
+          JARVIS_GOOGLE_WEB_CLIENT_ID: 332238280284-k42g65gfmg555ebmn5b1de34dlobqggq.apps.googleusercontent.com
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${GOOGLE_SERVICES_JSON_BASE64:-}" ]]; then
+            echo "GOOGLE_SERVICES_JSON_BASE64 is required for the jarvis-android77 Android app." >&2
+            exit 1
+          fi
+          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          from pathlib import Path
+          data = json.loads(Path("android/app/google-services.json").read_text())
+          project = data.get("project_info", {})
+          if project.get("project_id") != "jarvis-android77":
+              raise SystemExit("Firebase project_id must be jarvis-android77")
+          if str(project.get("project_number")) != "332238280284":
+              raise SystemExit("Firebase project_number must be 332238280284")
+          android_clients = []
+          oauth_clients = []
+          for client in data.get("client", []):
+              android_info = client.get("client_info", {}).get("android_client_info", {})
+              if android_info.get("package_name") == "com.mokshith.jarvis.ai":
+                  android_clients.append(client)
+                  oauth_clients.extend(client.get("oauth_client", []))
+          if not android_clients or not oauth_clients:
+              raise SystemExit("Matching Android client and non-empty oauth_client array are required")
+          def contains_client_secret(value):
+              if isinstance(value, dict):
+                  return any("client_secret" in str(k).lower() or contains_client_secret(v) for k, v in value.items())
+              if isinstance(value, list):
+                  return any(contains_client_secret(v) for v in value)
+              return False
+          if contains_client_secret(data):
+              raise SystemExit("OAuth client secrets must not be included")
+          expected_web_id = os.environ["JARVIS_GOOGLE_WEB_CLIENT_ID"]
+          web_ids = [c.get("client_id") for c in oauth_clients if c.get("client_type") == 3]
+          if expected_web_id not in web_ids:
+              raise SystemExit("Expected jarvis-android77 Web OAuth client ID is missing")
+          android_oauth = [
+              c for c in oauth_clients
+              if c.get("client_type") == 1
+              and c.get("android_info", {}).get("package_name") == "com.mokshith.jarvis.ai"
+          ]
+          if not android_oauth:
+              raise SystemExit("No Android OAuth client matches the application package")
+          if os.environ.get("RELEASE_SIGNED") == "true":
+              output = subprocess.check_output([
+                  "keytool", "-list", "-v", "-keystore", os.environ["KEYSTORE_PATH"],
+                  "-alias", os.environ["KEY_ALIAS"], "-storepass", os.environ["STORE_PASSWORD"]
+              ], text=True, stderr=subprocess.STDOUT)
+              match = re.search(r"SHA1:\s*([0-9A-Fa-f:]+)", output)
+              if not match:
+                  raise SystemExit("Could not read SHA-1 fingerprint from release keystore")
+              signing_sha1 = re.sub(r"[^0-9a-f]", "", match.group(1).lower())
+              firebase_sha1 = {
+                  re.sub(r"[^0-9a-f]", "", str(c.get("android_info", {}).get("certificate_hash", "")).lower())
+                  for c in android_oauth
+              }
+              if signing_sha1 not in firebase_sha1:
+                  raise SystemExit("Firebase Android OAuth SHA-1 does not match the release signing certificate")
+          print("Firebase project, package, OAuth clients and signing certificate verified.")
+          PY
+
       - name: Build signed release APK
         if: steps.signing.outputs.signed == 'true'
         env:
