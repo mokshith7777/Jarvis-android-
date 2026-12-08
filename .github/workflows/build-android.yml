@@ -132,7 +132,7 @@ jobs:
         id: firebase
         env:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
-          RELEASE_SIGNED: ${{ steps.signing.outputs.signed == 'true' && steps.firebase.outputs.configured == 'true' }}
+          RELEASE_SIGNED: ${{ steps.signing.outputs.signed }}
           KEYSTORE_PATH: ${{ runner.temp }}/jarvis-release.jks
           STORE_PASSWORD: ${{ secrets.JARVIS_RELEASE_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.JARVIS_RELEASE_KEY_ALIAS }}
@@ -247,7 +247,7 @@ jobs:
         id: verify
         env:
           EXPECTED_CERT_SHA256: ${{ secrets.JARVIS_RELEASE_CERT_SHA256 }}
-          RELEASE_SIGNED: ${{ steps.signing.outputs.signed }}
+          RELEASE_SIGNED: ${{ steps.signing.outputs.signed == 'true' && steps.firebase.outputs.configured == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
