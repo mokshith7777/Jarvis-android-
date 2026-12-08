@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
@@ -44,6 +46,7 @@ class _JarvisProAppState extends State<JarvisProApp> {
     ChargingTelemetryService.instance.showCinematicHud
         .removeListener(_onChargingHudTriggered);
     _settings.removeListener(_onSettingsChanged);
+    unawaited(_authService?.dispose());
     super.dispose();
   }
 
