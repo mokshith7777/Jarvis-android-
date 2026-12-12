@@ -37,9 +37,10 @@ class FirebaseAuthService {
       name: 'auth_provider',
       value: provider,
     );
-    await FirebaseAnalytics.instance.logLogin(loginMethod: provider);
     if (event == 'sign_up') {
       await FirebaseAnalytics.instance.logSignUp(signUpMethod: provider);
+    } else {
+      await FirebaseAnalytics.instance.logLogin(loginMethod: provider);
     }
     await UserProfileService.instance.init(user);
   }
