@@ -11,6 +11,7 @@ import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import 'app.dart';
 import 'overlay/overlay_app.dart';
 import 'services/calendar_reminder_service.dart';
+import 'services/routine_automation_service.dart';
 import 'services/todo_service.dart';
 import 'services/local_worker_service.dart';
 import 'services/ai_service.dart';
@@ -92,6 +93,19 @@ Future<void> main() async {
   await HermesEvolutionService.instance.init();
   await CalendarReminderService.instance.init();
   await TodoService.instance.init();
+  await RoutineAutomationService.instance.init();
+  Timer.periodic(const Duration(minutes: 1), (_) async {
+    try {
+      final diagnostics = await SystemDiagnosticsService.instance.getDiagnostics();
+      await RoutineAutomationService.instance.evaluateEvent(
+        nowOverride: DateTime.now(),
+        batteryLevel: (diagnostics?['batteryLevel'] as num?)?.toInt(),
+        isCharging: diagnostics?['isCharging'] as bool?,
+      );
+    } catch (error) {
+      debugPrint('JARVIS automation tick failed: $error');
+    }
+  });
 
   if (settings.jarvisAlwaysOn) {
     JarvisService.instance.ensureAlwaysOnRunning();
