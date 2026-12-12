@@ -10,7 +10,8 @@ void main() {
       expect(RemoteCommandPolicy.isSupportedTelegramCommand('/pair'), isTrue);
       expect(RemoteCommandPolicy.isSupportedTelegramCommand('/menu'), isFalse);
       expect(RemoteCommandPolicy.isSupportedTelegramCommand('/dashboard'), isFalse);
-      expect(RemoteCommandPolicy.isSupportedTelegramCommand('/screenshot'), isFalse);
+      expect(RemoteCommandPolicy.isSupportedTelegramCommand('/screenshot'), isTrue);
+      expect(RemoteCommandPolicy.isSupportedTelegramCommand('/snap'), isTrue);
       expect(RemoteCommandPolicy.isSupportedTelegramCommand('/model'), isTrue);
       expect(RemoteCommandPolicy.isSupportedTelegramCommand('/Jarvis'), isTrue);
       expect(RemoteCommandPolicy.isSupportedTelegramCommand('/sentry'), isTrue);
