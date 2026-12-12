@@ -567,6 +567,9 @@ class MainActivity : FlutterActivity() {
         SentryForegroundService.eventDispatcher = { payload ->
             runOnUiThread { accessibilityChannel?.invokeMethod("onSentryMovementDetected", payload) }
         }
+        InboxNotificationListenerService.eventDispatcher = { payload ->
+            runOnUiThread { accessibilityChannel?.invokeMethod("onNotificationEvent", payload) }
+        }
         setupPowerReceiver()
         aChannel.setMethodCallHandler { call, result ->
                 val service = AgentAccessibilityService.instance
