@@ -23,8 +23,6 @@ class VoiceService {
   final FlutterTts _tts = FlutterTts();
 
   bool _speechReady = false;
-  bool _wakeWordStandby = false;
-  bool _wakePhraseHeard = false;
   ValueChanged<String>? onWakeWordCommand;
   ValueChanged<String>? onDuplexCommand;
   final ValueNotifier<DuplexVoiceState> duplexState = ValueNotifier(DuplexVoiceState.idle);
@@ -64,8 +62,6 @@ class VoiceService {
   /// A real local KWS engine or Android assistant integration must own Stage 1;
   /// SpeechRecognizer is reserved for a user-triggered, single command.
   Future<bool> startWakeWordStandby({required ValueChanged<String> onCommand}) async {
-    _wakeWordStandby = false;
-    _wakePhraseHeard = false;
     onWakeWordCommand = onCommand;
     await stopListening();
     _setDuplexState(DuplexVoiceState.idle);
