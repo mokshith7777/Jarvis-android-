@@ -7,7 +7,9 @@ import 'screens/splash/jarvis_pro_intro.dart';
 import 'screens/auth_gate_screen.dart';
 import 'screens/home/home_screen.dart';
 import 'screens/onboarding/onboarding_screen.dart';
+import 'screens/onboarding/user_profile_setup_screen.dart';
 import 'services/firebase_auth_service.dart';
+import 'services/user_profile_service.dart';
 import 'services/charging_telemetry_service.dart';
 import 'services/settings_service.dart';
 import 'theme/app_theme.dart';
@@ -27,14 +29,30 @@ class JarvisProApp extends StatefulWidget {
 class _JarvisProAppState extends State<JarvisProApp> {
   final _settings = SettingsService.instance;
   FirebaseAuthService? _authService;
+  StreamSubscription<User?>? _authSubscription;
+  User? _user;
+  bool _authResolved = false;
+  bool _profileComplete = false;
   bool _chargingHudModalOpen = false;
-  bool _authGateComplete = false;
 
   @override
   void initState() {
     super.initState();
     if (widget.firebaseReady) {
       _authService = FirebaseAuthService();
+      _user = _authService!.currentUser;
+      _authSubscription = _authService!.authStateChanges.listen(
+        _handleAuthState,
+        onError: (Object error) {
+          debugPrint('JARVIS auth state stream error: $error');
+          if (mounted) setState(() => _authResolved = true);
+        },
+      );
+      if (_user != null) {
+        unawaited(_loadAuthenticatedUser(_user!));
+      } else {
+        _authResolved = true;
+      }
     }
     _settings.addListener(_onSettingsChanged);
     ChargingTelemetryService.instance.showCinematicHud
@@ -43,11 +61,51 @@ class _JarvisProAppState extends State<JarvisProApp> {
 
   @override
   void dispose() {
+    _authSubscription?.cancel();
     ChargingTelemetryService.instance.showCinematicHud
         .removeListener(_onChargingHudTriggered);
     _settings.removeListener(_onSettingsChanged);
     unawaited(_authService?.dispose());
     super.dispose();
+  }
+
+  Future<void> _handleAuthState(User? user) async {
+    if (user == null) {
+      await UserProfileService.instance.clearActiveSession();
+      if (mounted) {
+        setState(() {
+          _user = null;
+          _profileComplete = false;
+          _authResolved = true;
+        });
+      }
+      return;
+    }
+    await _loadAuthenticatedUser(user);
+  }
+
+  Future<void> _loadAuthenticatedUser(User user) async {
+    if (mounted) setState(() {
+      _user = user;
+      _authResolved = false;
+    });
+    try {
+      await UserProfileService.instance.init(user);
+      final complete =
+          await UserProfileService.instance.isProfileCompleteFor(user.uid);
+      if (mounted) setState(() {
+        _user = user;
+        _profileComplete = complete;
+        _authResolved = true;
+      });
+    } catch (error) {
+      debugPrint('JARVIS profile restore failed: $error');
+      if (mounted) setState(() {
+        _user = user;
+        _profileComplete = false;
+        _authResolved = true;
+      });
+    }
   }
 
   void _onChargingHudTriggered() {
@@ -72,29 +130,43 @@ class _JarvisProAppState extends State<JarvisProApp> {
     if (mounted) setState(() {});
   }
 
-  void _completeAuthGate([User? user]) {
-    if (!mounted) return;
-    setState(() => _authGateComplete = true);
-  }
-
   Widget _buildMainExperience() {
     return _settings.onboardingComplete
         ? const HomeScreen()
         : OnboardingScreen(onFinished: () => setState(() {}));
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final Widget destination;
-    if (!widget.firebaseReady || _authGateComplete) {
-      destination = _buildMainExperience();
-    } else {
-      destination = AuthGateScreen(
-        authService: _authService!,
-        onAuthenticated: _completeAuthGate,
-        onContinueOffline: _completeAuthGate,
+  Widget _buildDestination() {
+    if (!widget.firebaseReady) return _buildMainExperience();
+    if (!_authResolved) {
+      return const Scaffold(
+        backgroundColor: Color(0xFF050505),
+        body: Center(child: CircularProgressIndicator(color: Color(0xFF00E5FF))),
       );
     }
+    final user = _user;
+    if (user == null) {
+      return AuthGateScreen(
+        authService: _authService!,
+        onAuthenticated: (authenticated) {
+          unawaited(_loadAuthenticatedUser(authenticated));
+        },
+      );
+    }
+    if (!_profileComplete) {
+      return UserProfileSetupScreen(
+        user: user,
+        onCompleted: () {
+          if (mounted) setState(() => _profileComplete = true);
+        },
+      );
+    }
+    return _buildMainExperience();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final destination = _buildDestination();
     return MaterialApp(
       navigatorKey: JarvisProApp.navigatorKey,
       title: 'JARVIS PRO',
