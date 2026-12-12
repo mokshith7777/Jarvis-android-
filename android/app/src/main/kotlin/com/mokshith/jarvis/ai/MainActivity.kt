@@ -123,6 +123,7 @@ class MainActivity : FlutterActivity() {
 
     // Charging & Power Telemetry Receiver
     private var powerReceiver: android.content.BroadcastReceiver? = null
+    private var connectivityReceiver: android.content.BroadcastReceiver? = null
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -228,6 +229,12 @@ class MainActivity : FlutterActivity() {
             if (powerReceiver != null) {
                 unregisterReceiver(powerReceiver)
                 powerReceiver = null
+            }
+        } catch (_: Exception) {}
+        try {
+            if (connectivityReceiver != null) {
+                unregisterReceiver(connectivityReceiver)
+                connectivityReceiver = null
             }
         } catch (_: Exception) {}
         isSentryArmed = false
@@ -379,6 +386,35 @@ class MainActivity : FlutterActivity() {
         try {
             registerReceiver(powerReceiver, filter)
         } catch (_: Exception) {}
+    }
+
+    private fun setupConnectivityReceiver() {
+        if (connectivityReceiver != null) return
+        val filter = IntentFilter(android.net.ConnectivityManager.CONNECTIVITY_ACTION)
+        connectivityReceiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                val network = manager?.activeNetwork
+                val capabilities = if (network != null) manager?.getNetworkCapabilities(network) else null
+                val wifiConnected = capabilities?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
+                mainHandler.post {
+                    accessibilityChannel?.invokeMethod(
+                        "onWifiStateChanged",
+                        mapOf("connected" to wifiConnected)
+                    )
+                }
+            }
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(connectivityReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(connectivityReceiver, filter)
+            }
+        } catch (error: Exception) {
+            android.util.Log.w("JARVIS_AUTOMATION", "Wi-Fi receiver unavailable", error)
+        }
     }
 
     private fun getBatteryTelemetryDetails(forceChargingState: Boolean? = null): Map<String, Any> {
@@ -571,6 +607,7 @@ class MainActivity : FlutterActivity() {
             runOnUiThread { accessibilityChannel?.invokeMethod("onNotificationEvent", payload) }
         }
         setupPowerReceiver()
+        setupConnectivityReceiver()
         aChannel.setMethodCallHandler { call, result ->
                 val service = AgentAccessibilityService.instance
                 when (call.method) {
