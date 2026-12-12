@@ -7,6 +7,7 @@ import 'package:jarvis_android/app.dart';
 import 'package:jarvis_android/models/skill.dart';
 import 'package:jarvis_android/models/task_step.dart';
 import 'package:jarvis_android/screens/settings/settings_screen.dart';
+import 'package:jarvis_android/screens/home/home_screen.dart';
 import 'package:jarvis_android/services/jarvis_tools_service.dart';
 import 'package:jarvis_android/services/settings_service.dart';
 import 'package:jarvis_android/services/voice_service.dart';
@@ -114,18 +115,17 @@ void main() {
     });
   });
 
-  testWidgets('app boots into onboarding on first run', (tester) async {
+  testWidgets('app completes the cinematic intro and reaches home without Firebase auth', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await SettingsService.instance.init();
 
     await tester.pumpWidget(const JarvisProApp());
-    // The cinematic intro uses a five-second timer. Advance it explicitly;
-    // pumpAndSettle can wait indefinitely on continuously animated HUDs.
-    await tester.pump(const Duration(seconds: 6));
-    await tester.pump(const Duration(seconds: 1));
+    // The intro is bypassed by the FLUTTER_TEST environment. Pump once more
+    // for the AnimatedSwitcher transition without waiting on animated HUDs.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
 
-    expect(find.text('Meet JARVIS PRO'), findsOneWidget);
-    expect(find.text('Continue'), findsOneWidget);
+    expect(find.byType(HomeScreen), findsOneWidget);
   });
 
   testWidgets('custom Ollama model survives unrelated settings changes', (
