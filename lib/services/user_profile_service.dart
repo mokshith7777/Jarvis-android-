@@ -140,4 +140,17 @@ class UserProfileService {
   Future<void> logProfileCompleted() async {
     await FirebaseAnalytics.instance.logEvent(name: 'profile_completed');
   }
+
+  Future<void> logFeatureUsed(String featureName) async {
+    final safeName = featureName.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9_]+'), '_');
+    if (safeName.isEmpty) return;
+    try {
+      await FirebaseAnalytics.instance.logEvent(
+        name: 'feature_used',
+        parameters: {'feature_name': safeName},
+      );
+    } catch (_) {
+      // Analytics must never block a local feature.
+    }
+  }
 }
