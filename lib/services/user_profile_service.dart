@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -111,6 +112,12 @@ class UserProfileService {
           profile.fullName.trim().isNotEmpty;
     }
     return false;
+  }
+
+  @visibleForTesting
+  void setProfileForTesting(UserProfile? profile) {
+    _activeProfile = profile;
+    _activeUid = profile?.uid;
   }
 
   String buildPersonaContext() {
