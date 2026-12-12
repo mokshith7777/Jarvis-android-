@@ -1,13 +1,17 @@
 # Changelog
 
-## 3.7.0+370 — JARVIS PRO account and intelligence foundation
+## 3.7.0+370 — JARVIS PRO Personal AI Command Center
 
-- Added mandatory post-splash Google or email/password account authentication when Firebase is configured.
-- Added first-run Boss profile setup with local JSON persistence and Firestore account-directory synchronization.
-- Added structured Firebase Analytics app-open, authentication and profile-completion events.
-- Added Firestore security rules for user-owned profiles and owner-admin read access.
-- Preserved separate Google Calendar consent and existing Android security boundaries.
-- Additional voice, SENTRY, remote snapshot, local RAG and automation work remains subject to native/device verification.
+- Added mandatory post-splash Google and email/password account authentication when Firebase is configured.
+- Added first-run Boss profile setup, editable account details, local JSON persistence and Firestore user-directory synchronization.
+- Added structured Firebase Analytics events for app opens, authentication, profile completion, feature use and AI provider selection.
+- Added owner-scoped Firestore rules with owner-admin read access.
+- Improved SENTRY front-camera capture with 3A warmup, supported JPEG sizing, explicit image quality controls and cleanup.
+- Added opt-in, owner-authorized Telegram screen snapshots with JPEG compression, protected-screen handling, Task History logging and local status notification.
+- Upgraded the private SQLite/FTS memory index to schema v2, added overlapping chunks, hybrid retrieval, memory search and text/Markdown import.
+- Added wake-word and duplex voice controls, sentence-chunked speech and reactive overlay state.
+- Added persisted proactive rules, disabled starter templates, event evaluation, cooldowns, quiet hours and rule management.
+- PDF text extraction and full on-device voice/camera/automation validation remain outstanding; no build or test result is claimed until CI completes.
 
 
 ## 3.5.0+350 — Firebase identity and Google Calendar
