@@ -105,6 +105,29 @@ class TaskExecutor extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Adds a device-side event (for example, an owner-requested screen snapshot)
+  /// to the same persisted history shown in Task History.
+  Future<void> recordExternalEvent({
+    required String title,
+    required bool succeeded,
+    required String detail,
+  }) async {
+    final now = DateTime.now();
+    historyEntries.insert(0, TaskHistoryEntry(
+      goal: title,
+      status: succeeded ? TaskStatus.success : TaskStatus.failed,
+      steps: 1,
+      startedAt: now,
+      finishedAt: now,
+      logs: [detail],
+    ));
+    if (historyEntries.length > _maxHistoryEntries) {
+      historyEntries.removeRange(_maxHistoryEntries, historyEntries.length);
+    }
+    await _persistHistory();
+    notifyListeners();
+  }
+
   // ------------------------------------------------------------------
   // Logging / broadcast helpers
   // ------------------------------------------------------------------
