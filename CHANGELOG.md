@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.7.0+370 — JARVIS PRO account and intelligence foundation
+
+- Added mandatory post-splash Google or email/password account authentication when Firebase is configured.
+- Added first-run Boss profile setup with local JSON persistence and Firestore account-directory synchronization.
+- Added structured Firebase Analytics app-open, authentication and profile-completion events.
+- Added Firestore security rules for user-owned profiles and owner-admin read access.
+- Preserved separate Google Calendar consent and existing Android security boundaries.
+- Additional voice, SENTRY, remote snapshot, local RAG and automation work remains subject to native/device verification.
+
 
 ## 3.5.0+350 — Firebase identity and Google Calendar
 
