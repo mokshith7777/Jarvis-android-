@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../services/local_index_service.dart';
+import '../../services/user_profile_service.dart';
 
 class MemoryExplorerScreen extends StatefulWidget {
   const MemoryExplorerScreen({super.key});
@@ -77,6 +78,7 @@ class _MemoryExplorerScreenState extends State<MemoryExplorerScreen> {
         importance: 4,
         content: content,
       );
+      await UserProfileService.instance.logFeatureUsed('memory_document_import');
       await _refresh();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Document added to local memory.')));
