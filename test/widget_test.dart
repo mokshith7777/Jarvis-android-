@@ -119,10 +119,10 @@ void main() {
     await SettingsService.instance.init();
 
     await tester.pumpWidget(const JarvisProApp());
-    // The intro is bypassed by the FLUTTER_TEST environment. Pump once more
-    // for the AnimatedSwitcher transition without waiting on animated HUDs.
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 700));
+    // The asset player may be unavailable in widget tests; its documented
+    // fallback timeout must finish before asserting the destination.
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pump(const Duration(seconds: 1));
 
     expect(find.text('Firebase configuration unavailable'), findsOneWidget);
     expect(find.byType(HomeScreen), findsNothing);
