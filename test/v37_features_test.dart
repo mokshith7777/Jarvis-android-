@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jarvis_android/models/automation_rule.dart';
 import 'package:jarvis_android/services/local_index_service.dart';
 import 'package:jarvis_android/services/telegram_remote_command_parser.dart';
+import 'package:jarvis_android/services/remote_command_policy.dart';
 import 'package:jarvis_android/services/voice_service.dart';
 
 void main() {
@@ -12,6 +13,27 @@ void main() {
       expect(TelegramRemoteCommandParser.isScreenSnapshotRequest('Please take a screenshot'), isTrue);
       expect(TelegramRemoteCommandParser.isScreenSnapshotRequest('send me a snapshot of the screen'), isTrue);
       expect(TelegramRemoteCommandParser.isScreenSnapshotRequest('show battery status'), isFalse);
+    });
+
+    test('enforces exact Telegram private sender and paired owner ID', () {
+      expect(RemoteCommandPolicy.isAuthorizedPrivateSender(
+        chatId: '123456',
+        chatType: 'private',
+        senderId: '123456',
+        allowedOwnerTelegramId: '123456',
+      ), isTrue);
+      expect(RemoteCommandPolicy.isAuthorizedPrivateSender(
+        chatId: '123456',
+        chatType: 'private',
+        senderId: '999999',
+        allowedOwnerTelegramId: '123456',
+      ), isFalse);
+      expect(RemoteCommandPolicy.isAuthorizedPrivateSender(
+        chatId: '-123456',
+        chatType: 'group',
+        senderId: '123456',
+        allowedOwnerTelegramId: '123456',
+      ), isFalse);
     });
 
     test('requires owner authorization and explicit device opt-in', () {
@@ -61,6 +83,15 @@ void main() {
       expect(chunks.every((chunk) => chunk.length <= 500), isTrue);
       expect(chunks.first, isNotEmpty);
       expect(chunks.last, isNotEmpty);
+    });
+
+    test('formats retrieved memory with metadata and a strict character cap', () {
+      final formatted = LocalIndexService.formatContextRows([
+        {'source': 'fact', 'title': 'Profile', 'tags': 'personal', 'content': 'The user builds Android apps.'},
+        {'source': 'note', 'title': 'Project', 'content': 'JARVIS PRO is an Android assistant.'},
+      ], maxChars: 100);
+      expect(formatted, contains('[fact · Profile · personal]'));
+      expect(formatted.length, lessThanOrEqualTo(100));
     });
 
     test('rejects invalid overlap settings', () {
