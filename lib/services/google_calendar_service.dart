@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 
+import 'settings_service.dart';
+
 /// Optional Firebase identity and Google Calendar integration.
 ///
 /// Firebase sign-in and Calendar scope authorization are deliberately separate:
