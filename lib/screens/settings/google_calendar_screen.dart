@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../services/google_calendar_service.dart';
+import '../../services/settings_service.dart';
 
 class GoogleCalendarScreen extends StatefulWidget {
   const GoogleCalendarScreen({super.key});
@@ -13,6 +14,7 @@ class GoogleCalendarScreen extends StatefulWidget {
 class _GoogleCalendarScreenState extends State<GoogleCalendarScreen> {
   final GoogleCalendarService _calendar = GoogleCalendarService.instance;
   bool _initializing = true;
+  String _eventFilter = 'All';
   String? _initializationError;
 
   @override
@@ -325,12 +327,43 @@ class _GoogleCalendarScreenState extends State<GoogleCalendarScreen> {
   }
 
   Widget _eventList() {
-    final events = _calendar.events;
+    final allEvents = _calendar.events;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    DateTime? eventDate(Map<String, dynamic> event) {
+      final start = event['start'] as Map<String, dynamic>? ?? {};
+      final allDay = start['date']?.toString();
+      if (allDay != null) {
+        final parts = allDay.split('-');
+        if (parts.length == 3) {
+          return DateTime.tryParse('${parts[0]}-${parts[1]}-${parts[2]}T00:00:00');
+        }
+      }
+      final raw = start['dateTime']?.toString();
+      return raw == null ? null : DateTime.tryParse(raw)?.toLocal();
+    }
+    final events = allEvents.where((event) {
+      final holiday = event['isHoliday'] == true;
+      final date = eventDate(event);
+      switch (_eventFilter) {
+        case 'Personal':
+          return !holiday;
+        case 'Holidays & Festivals':
+          return holiday;
+        case 'Today / This Week':
+          if (date == null) return false;
+          final day = DateTime(date.year, date.month, date.day);
+          return !day.isBefore(today) && day.isBefore(today.add(const Duration(days: 7)));
+        default:
+          return true;
+      }
+    }).toList();
+
     return Column(
       children: [
         ListTile(
           title: Text(_calendar.user?.email ?? 'Connected account'),
-          subtitle: const Text('Primary calendar · Next 30 days'),
+          subtitle: const Text('All selected calendars · Next 90 days'),
           trailing: TextButton(
             onPressed: _calendar.isBusy
                 ? null
@@ -338,42 +371,86 @@ class _GoogleCalendarScreenState extends State<GoogleCalendarScreen> {
             child: const Text('Disconnect'),
           ),
         ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Wrap(
+            spacing: 6,
+            children: ['All', 'Personal', 'Holidays & Festivals', 'Today / This Week']
+                .map((filter) => ChoiceChip(
+                      label: Text(filter),
+                      selected: _eventFilter == filter,
+                      onSelected: (_) => setState(() => _eventFilter = filter),
+                    ))
+                .toList(),
+          ),
+        ),
+        SwitchListTile(
+          value: SettingsService.instance.includePublicHolidays,
+          title: const Text('Show Public Holidays & Festivals'),
+          subtitle: const Text('Include subscribed and regional Google holiday calendars.'),
+          onChanged: (value) async {
+            await SettingsService.instance.setIncludePublicHolidays(value);
+            if (mounted) await _run(_calendar.refreshEvents);
+          },
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: DropdownButtonFormField<String>(
+            value: SettingsService.instance.calendarHolidayRegion,
+            decoration: const InputDecoration(labelText: 'Holiday region'),
+            items: const [
+              DropdownMenuItem(value: 'IN', child: Text('India')),
+              DropdownMenuItem(value: 'US', child: Text('United States')),
+            ],
+            onChanged: (value) async {
+              if (value == null) return;
+              await SettingsService.instance.setCalendarHolidayRegion(value);
+              if (mounted) await _run(_calendar.refreshEvents);
+            },
+          ),
+        ),
         const Divider(height: 1),
         Expanded(
           child: events.isEmpty
-              ? const Center(
-                  child: Text('No upcoming events in the next 30 days.'),
-                )
+              ? const Center(child: Text('No events match this filter in the next 90 days.'))
               : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
                   itemCount: events.length,
                   separatorBuilder: (_, __) => const Divider(height: 1),
                   itemBuilder: (context, index) {
                     final event = events[index];
-                    final start =
-                        event['start'] as Map<String, dynamic>? ?? {};
-                    final rawDate = start['dateTime'] ?? start['date'];
-                    final date = rawDate == null
-                        ? null
-                        : DateTime.tryParse(rawDate.toString())?.toLocal();
-
+                    final date = eventDate(event);
+                    final holiday = event['isHoliday'] == true;
+                    final allDay = event['isAllDay'] == true;
                     return ListTile(
-                      leading: const CircleAvatar(
-                        child: Icon(Icons.event_rounded),
+                      leading: CircleAvatar(
+                        backgroundColor: holiday
+                            ? const Color(0xFFD6A84B).withValues(alpha: .16)
+                            : Theme.of(context).colorScheme.primary.withValues(alpha: .12),
+                        child: Icon(
+                          holiday ? Icons.celebration_rounded : Icons.event_rounded,
+                          color: holiday ? const Color(0xFFD6A84B) : Theme.of(context).colorScheme.primary,
+                        ),
                       ),
-                      title: Text(
-                        (event['summary'] ?? 'Untitled event').toString(),
-                      ),
-                      subtitle: Text(
+                      title: Text((event['summary'] ?? 'Untitled event').toString()),
+                      subtitle: Text([
                         date == null
-                            ? 'All-day or time unavailable'
-                            : DateFormat.yMMMd().add_jm().format(date),
-                      ),
+                            ? 'Date unavailable'
+                            : allDay
+                                ? DateFormat.yMMMd().format(date)
+                                : DateFormat.yMMMd().add_jm().format(date),
+                        (event['calendarSummary'] ?? 'Google Calendar').toString(),
+                      ].join(' · ')),
+                      trailing: holiday
+                          ? const Chip(
+                              label: Text('HOLIDAY'),
+                              visualDensity: VisualDensity.compact,
+                            )
+                          : null,
                     );
                   },
                 ),
         ),
       ],
     );
-  }
-}
+  }}
