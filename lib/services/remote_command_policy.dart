@@ -6,6 +6,8 @@ class RemoteCommandPolicy {
     'start': 'Start the bridge or run /start TASK',
     'jarvis': 'Post a notification to open the Android JARVIS agent',
     'sentry': 'Arm, disarm or check SENTRY status on the paired Android device',
+    'screenshot': 'Send an owner-requested screen snapshot when device opt-in is enabled',
+    'snap': 'Alias for /screenshot',
     'model': 'Show or switch the active AI provider and model',
     'pair': 'Pair this private chat using the app code',
     'status': 'Show agent, battery and model status',
@@ -47,17 +49,17 @@ class RemoteCommandPolicy {
     required String chatId,
     required String chatType,
     required String senderId,
-    required String ownerChatId,
+    required String allowedOwnerTelegramId,
   }) {
-    if (!isPrivateSelfChat(
-      chatId: chatId,
-      chatType: chatType,
-      senderId: senderId,
-    )) {
+    if (chatType != 'private' ||
+        chatId.isEmpty ||
+        senderId.isEmpty ||
+        allowedOwnerTelegramId.isEmpty) {
       return false;
     }
-
-    return ownerChatId.isNotEmpty && chatId == ownerChatId;
+    // Telegram private-chat IDs and sender IDs must both match the paired owner.
+    return senderId == allowedOwnerTelegramId &&
+        chatId == allowedOwnerTelegramId;
   }
 
   /// Returns a user-safe explanation when an operation must be initiated on
