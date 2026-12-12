@@ -25,6 +25,7 @@ import 'services/remote_command_policy.dart';
 import 'services/task_executor.dart';
 import 'services/telegram_service.dart';
 import 'services/video_generation_service.dart';
+import 'services/voice_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -74,6 +75,15 @@ Future<void> main() async {
 
   final settings = SettingsService.instance;
   await settings.init();
+  if (settings.duplexModeEnabled) {
+    VoiceService.instance.onDuplexCommand =
+        (command) => JarvisService.instance.processCommand(command);
+  }
+  if (settings.wakeWordEnabled) {
+    unawaited(VoiceService.instance.startWakeWordStandby(
+      onCommand: (command) => JarvisService.instance.processCommand(command),
+    ));
+  }
 
   final executor = TaskExecutor.instance;
   await executor.init();
