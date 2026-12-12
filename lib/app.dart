@@ -172,7 +172,7 @@ class _JarvisProAppState extends State<JarvisProApp> {
       title: 'JARVIS PRO',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
+      darkTheme: AppTheme.dark(accent: _settings.accentTheme),
       themeMode: _settings.themeMode,
       home: JarvisProIntro(child: destination),
     );
