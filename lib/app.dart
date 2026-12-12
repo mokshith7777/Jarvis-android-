@@ -1,18 +1,22 @@
-import 'package:flutter/material.dart';
-import 'screens/splash/jarvis_pro_intro.dart';
+import 'dart:async';
 
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+
+import 'screens/splash/jarvis_pro_intro.dart';
+import 'screens/auth_gate_screen.dart';
 import 'screens/home/home_screen.dart';
 import 'screens/onboarding/onboarding_screen.dart';
+import 'services/firebase_auth_service.dart';
 import 'services/charging_telemetry_service.dart';
 import 'services/settings_service.dart';
 import 'theme/app_theme.dart';
 import 'widgets/arc_reactor_charging_dialog.dart';
 
-/// Root application widget with theme + onboarding routing.
 class JarvisProApp extends StatefulWidget {
-  const JarvisProApp({super.key});
+  const JarvisProApp({super.key, this.firebaseReady = false});
+  final bool firebaseReady;
 
-  /// Global key for overlay dialogs and system-level screen pushes.
   static final GlobalKey<NavigatorState> navigatorKey =
       GlobalKey<NavigatorState>();
 
@@ -22,11 +26,16 @@ class JarvisProApp extends StatefulWidget {
 
 class _JarvisProAppState extends State<JarvisProApp> {
   final _settings = SettingsService.instance;
+  FirebaseAuthService? _authService;
   bool _chargingHudModalOpen = false;
+  bool _authGateComplete = false;
 
   @override
   void initState() {
     super.initState();
+    if (widget.firebaseReady) {
+      _authService = FirebaseAuthService();
+    }
     _settings.addListener(_onSettingsChanged);
     ChargingTelemetryService.instance.showCinematicHud
         .addListener(_onChargingHudTriggered);
@@ -37,6 +46,7 @@ class _JarvisProAppState extends State<JarvisProApp> {
     ChargingTelemetryService.instance.showCinematicHud
         .removeListener(_onChargingHudTriggered);
     _settings.removeListener(_onSettingsChanged);
+    unawaited(_authService?.dispose());
     super.dispose();
   }
 
@@ -62,8 +72,29 @@ class _JarvisProAppState extends State<JarvisProApp> {
     if (mounted) setState(() {});
   }
 
+  void _completeAuthGate([User? user]) {
+    if (!mounted) return;
+    setState(() => _authGateComplete = true);
+  }
+
+  Widget _buildMainExperience() {
+    return _settings.onboardingComplete
+        ? const HomeScreen()
+        : OnboardingScreen(onFinished: () => setState(() {}));
+  }
+
   @override
   Widget build(BuildContext context) {
+    final Widget destination;
+    if (!widget.firebaseReady || _authGateComplete) {
+      destination = _buildMainExperience();
+    } else {
+      destination = AuthGateScreen(
+        authService: _authService!,
+        onAuthenticated: _completeAuthGate,
+        onContinueOffline: _completeAuthGate,
+      );
+    }
     return MaterialApp(
       navigatorKey: JarvisProApp.navigatorKey,
       title: 'JARVIS PRO',
@@ -71,11 +102,7 @@ class _JarvisProAppState extends State<JarvisProApp> {
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: _settings.themeMode,
-      home: JarvisProIntro(
-        child: _settings.onboardingComplete
-            ? const HomeScreen()
-            : OnboardingScreen(onFinished: () => setState(() {})),
-      ),
+      home: JarvisProIntro(child: destination),
     );
   }
 }
