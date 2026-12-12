@@ -118,6 +118,82 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
   final normalized = command.trim();
   final lower = normalized.toLowerCase();
 
+  final screenshotRequest = lower == '/screenshot' ||
+      lower == '/snap' ||
+      RegExp(
+        r'^(?:please\\s+)?(?:take|capture|send(?:\\s+me)?)\\s+(?:a\\s+)?(?:screen\\s*shot|snapshot(?:\\s+of\\s+(?:the\\s+)?screen)?)\\b',
+      ).hasMatch(lower);
+  if (screenshotRequest) {
+    if (!SettingsService.instance.remoteScreenshotEnabled) {
+      await telegram.sendMessage(
+        chatId,
+        'Remote Screen Snapshot is off. Enable it in JARVIS Settings and make sure the Accessibility Service is enabled on the device.',
+      );
+      return;
+    }
+    final channel = const MethodChannel('com.mokshith.jarvis/accessibility');
+    try {
+      final snapshot = await channel.invokeMapMethod<String, dynamic>(
+        'takeScreenshotWithMeta',
+      );
+      final encoded = snapshot?['base64']?.toString() ?? '';
+      if (encoded.isEmpty) {
+        throw PlatformException(code: 'EMPTY_IMAGE', message: 'Android returned an empty screenshot.');
+      }
+      final bytes = base64Decode(encoded);
+      final timestamp = (snapshot?['timestamp'] as num?)?.toInt() ??
+          DateTime.now().millisecondsSinceEpoch;
+      final time = DateTime.fromMillisecondsSinceEpoch(timestamp).toLocal();
+      String two(int value) => value.toString().padLeft(2, '0');
+      final clock = '${two(time.hour)}:${two(time.minute)}:${two(time.second)}';
+      final activeApp = snapshot?['activePackage']?.toString() ?? 'Unknown app';
+      final sent = await telegram.sendPhoto(
+        chatId,
+        bytes,
+        caption: 'JARVIS Screen Snapshot · $clock · $activeApp',
+      );
+      await executor.recordExternalEvent(
+        title: 'Remote screen snapshot',
+        succeeded: sent,
+        detail: sent
+            ? 'An explicitly requested snapshot was sent to the paired private Telegram chat.'
+            : 'Snapshot was captured, but Telegram did not confirm delivery.',
+      );
+      try {
+        await channel.invokeMethod<bool>('showSnapshotCapturedNotification');
+      } catch (_) {}
+      if (!sent) {
+        await telegram.sendMessage(chatId, 'The screen snapshot was captured, but Telegram delivery failed. Check the network and bot connection.');
+      }
+    } on PlatformException catch (error) {
+      final message = switch (error.code) {
+        'UNSUPPORTED' => 'Remote screen snapshots require Android 11 (API 30) or newer.',
+        'SERVICE_OFF' => 'JARVIS Accessibility Service is not enabled. Enable it in Android Settings, then retry.',
+        'SCREENSHOT_FAILED' when (error.message ?? '').toLowerCase().contains('flag_secure') ||
+            (error.message ?? '').toLowerCase().contains('protected') =>
+          'Android blocked this protected screen (FLAG_SECURE). No image was sent.',
+        'SCREENSHOT_FAILED' =>
+          'Android could not capture this screen. It may be protected or temporarily unavailable.',
+        _ => error.message ?? 'Screen snapshot failed. Check Accessibility access and try again.',
+      };
+      await executor.recordExternalEvent(
+        title: 'Remote screen snapshot',
+        succeeded: false,
+        detail: message,
+      );
+      await telegram.sendMessage(chatId, message);
+    } catch (error) {
+      await executor.recordExternalEvent(
+        title: 'Remote screen snapshot',
+        succeeded: false,
+        detail: 'Snapshot failed before delivery.',
+      );
+      await telegram.sendMessage(chatId, 'Screen snapshot failed. Check that JARVIS Accessibility is enabled and try again.');
+      debugPrint('JARVIS remote screenshot failed: $error');
+    }
+    return;
+  }
+
   // SENTRY remote controls are intentionally explicit and handled locally;
   // they never fall through to the general-purpose AI task executor.
   final sentry = SentryService.instance;
@@ -325,7 +401,7 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
       await telegram.sendMessage(
         chatId,
         'JARVIS private bridge is online. Send a normal message to chat with the Android agent.\n\n'
-        'Commands: /Jarvis, /model [provider] [model], /sentry on|off|status, /status, /start TASK, /pause, /resume, /stop, /battery, /tokens.\n'
+        'Commands: /Jarvis, /screenshot, /model [provider] [model], /sentry on|off|status, /status, /start TASK, /pause, /resume, /stop, /battery, /tokens.\n'
         'Send a photo or video directly to the chat for analysis. Use: generate video <your prompt>.',
       );
       return;
@@ -464,6 +540,10 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
       final token = command.substring(8).trim();
       final rejected = JarvisService.instance.rejectPendingRemoteAction(chatId, approvalToken: token);
       await telegram.sendMessage(chatId, rejected ? 'Action rejected. Nothing was executed.' : 'This approval request is no longer valid.');
+      return;
+    }
+    if (lower == '/screenshot' || lower == '/snap') {
+      unawaited(_telegramRunCommand(chatId, command));
       return;
     }
     if (lower.startsWith('/')) {
