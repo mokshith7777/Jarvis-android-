@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'hermes_evolution_service.dart';
+import 'local_index_service.dart';
 
 /// A remembered fact or user preference that persists across sessions.
 class MemoryFact {
@@ -178,6 +179,14 @@ class ConversationalMemoryService extends ChangeNotifier {
     );
     _facts.insert(0, newFact);
     await _persistFacts();
+    await LocalIndexService.instance.indexDocument(
+      source: 'fact',
+      packageName: 'jarvis',
+      title: category,
+      tags: category,
+      importance: 7,
+      content: clean,
+    );
     try {
       HermesEvolutionService.instance.evolveContext().catchError((_) {});
     } catch (_) {}
