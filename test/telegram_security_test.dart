@@ -30,7 +30,7 @@ void main() {
           chatId: '12345',
           chatType: 'private',
           senderId: '12345',
-          ownerChatId: '12345',
+          allowedOwnerTelegramId: '12345',
         ),
         isTrue,
       );
@@ -42,7 +42,7 @@ void main() {
           chatId: '23456',
           chatType: 'private',
           senderId: '23456',
-          ownerChatId: '12345',
+          allowedOwnerTelegramId: '12345',
         ),
         isFalse,
       );
@@ -58,7 +58,7 @@ void main() {
             chatId: chatId,
             chatType: chatType,
             senderId: senderId,
-            ownerChatId: '12345',
+            allowedOwnerTelegramId: '12345',
           );
 
       expect(
