@@ -15,8 +15,6 @@ service cloud.firestore {
         && (request.auth.uid == uid || isOwnerAdmin());
       allow create, update: if signedIn()
         && request.auth.uid == uid;
-      allow delete: if signedIn()
-        && request.auth.uid == uid;
     }
 
     match /{document=**} {
