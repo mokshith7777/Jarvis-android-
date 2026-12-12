@@ -549,4 +549,79 @@ class AgentAccessibilityService : AccessibilityService() {
             }
         )
     }
+
+    /** JPEG screen snapshot for an explicitly opted-in, owner-authorized request. */
+    fun takeScreenshotWithMeta(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            result.error("UNSUPPORTED", "Screen snapshots require Android 11 (API 30) or newer.", null)
+            return
+        }
+        takeScreenshot(
+            Display.DEFAULT_DISPLAY,
+            mainExecutor,
+            object : TakeScreenshotCallback {
+                override fun onSuccess(screenshotResult: ScreenshotResult) {
+                    try {
+                        val hardware = screenshotResult.hardwareBuffer
+                        val wrapped = Bitmap.wrapHardwareBuffer(hardware, screenshotResult.colorSpace)
+                        hardware.close()
+                        if (wrapped == null) {
+                            mainHandler.post { result.error("FAILED", "The screen image could not be decoded.", null) }
+                            return
+                        }
+                        val bitmap = wrapped.copy(Bitmap.Config.ARGB_8888, false)
+                        wrapped.recycle()
+                        if (bitmap == null) {
+                            mainHandler.post { result.error("FAILED", "The screen image could not be prepared.", null) }
+                            return
+                        }
+                        val longest = maxOf(bitmap.width, bitmap.height)
+                        val scale = minOf(1.0, 1440.0 / longest.toDouble())
+                        val output = if (scale < 1.0) {
+                            Bitmap.createScaledBitmap(
+                                bitmap,
+                                (bitmap.width * scale).toInt().coerceAtLeast(1),
+                                (bitmap.height * scale).toInt().coerceAtLeast(1),
+                                true
+                            )
+                        } else bitmap
+                        if (output !== bitmap) bitmap.recycle()
+
+                        fun encode(quality: Int): ByteArray {
+                            val stream = ByteArrayOutputStream()
+                            output.compress(Bitmap.CompressFormat.JPEG, quality, stream)
+                            return stream.toByteArray()
+                        }
+                        var bytes = encode(85)
+                        if (bytes.size > 7_500_000) bytes = encode(72)
+                        output.recycle()
+                        if (bytes.size > 7_500_000) {
+                            mainHandler.post { result.error("TOO_LARGE", "The screen image exceeds the safe upload size.", null) }
+                            return
+                        }
+                        val activePackage = rootInActiveWindow?.packageName?.toString() ?: "Unknown app"
+                        val payload = mapOf(
+                            "base64" to Base64.encodeToString(bytes, Base64.NO_WRAP),
+                            "mimeType" to "image/jpeg",
+                            "activePackage" to activePackage,
+                            "timestamp" to System.currentTimeMillis()
+                        )
+                        mainHandler.post { result.success(payload) }
+                    } catch (error: Exception) {
+                        mainHandler.post { result.error("FAILED", error.message ?: "Screen snapshot failed.", null) }
+                    }
+                }
+
+                override fun onFailure(errorCode: Int) {
+                    val message = if (errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW) {
+                        "This screen is protected by Android FLAG_SECURE and cannot be captured."
+                    } else {
+                        "Android screen capture failed (code $errorCode). Check Accessibility access and try again."
+                    }
+                    mainHandler.post { result.error("SCREENSHOT_FAILED", message, errorCode) }
+                }
+            }
+        )
+    }
+
 }
