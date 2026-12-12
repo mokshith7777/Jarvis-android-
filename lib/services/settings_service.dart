@@ -356,6 +356,18 @@ class SettingsService extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool get wakeWordEnabled => _prefs?.getBool('wake_word_enabled') ?? false;
+  Future<void> setWakeWordEnabled(bool value) async {
+    await _prefs?.setBool('wake_word_enabled', value);
+    notifyListeners();
+  }
+
+  bool get duplexModeEnabled => _prefs?.getBool('duplex_mode_enabled') ?? false;
+  Future<void> setDuplexModeEnabled(bool value) async {
+    await _prefs?.setBool('duplex_mode_enabled', value);
+    notifyListeners();
+  }
+
   /// Voice profile: 'paul' (British Jarvis), 'friday' (Irish), 'stark' (US), 'kip' (Deep), 'cortana' (Smooth).
   String get jarvisVoice => _prefs?.getString('jarvis_voice') ?? 'paul';
   Future<void> setJarvisVoice(String value) async {
