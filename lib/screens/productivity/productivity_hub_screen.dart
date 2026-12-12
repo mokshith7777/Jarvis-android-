@@ -4,6 +4,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/ai_service.dart';
 import '../../services/task_executor.dart';
 import '../../services/todo_service.dart';
+import 'automation_rules_screen.dart';
+import 'memory_explorer_screen.dart';
 
 class ProductivityHubScreen extends StatefulWidget {
   const ProductivityHubScreen({super.key});
@@ -173,10 +175,29 @@ class _ProductivityHubScreenState extends State<ProductivityHubScreen> with Sing
     final completed = _todos.completedItems.length;
     final visible = _todos.items.where((e) => _filter == 'All' || (_filter == 'Pending' ? !e.isDone : e.isDone)).toList();
     return Scaffold(
-      appBar: AppBar(title: const Text('Productivity Hub'), bottom: TabBar(controller: _tabs, tabs: const [
-        Tab(icon: Icon(Icons.checklist), text: 'AI Tasks'),
-        Tab(icon: Icon(Icons.auto_awesome), text: 'Automations'),
-      ])),
+      appBar: AppBar(
+        title: const Text('Productivity Hub'),
+        actions: [
+          IconButton(
+            tooltip: 'Second-Brain Memory',
+            icon: const Icon(Icons.psychology_alt_outlined),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => const MemoryExplorerScreen(),
+            )),
+          ),
+          IconButton(
+            tooltip: 'Proactive Automation Rules',
+            icon: const Icon(Icons.rule_folder_outlined),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => const AutomationRulesScreen(),
+            )),
+          ),
+        ],
+        bottom: TabBar(controller: _tabs, tabs: const [
+          Tab(icon: Icon(Icons.checklist), text: 'AI Tasks'),
+          Tab(icon: Icon(Icons.auto_awesome), text: 'Automations'),
+        ]),
+      ),
       body: TabBarView(controller: _tabs, children: [
         ListView(padding: const EdgeInsets.all(16), children: [
           Row(children: [
