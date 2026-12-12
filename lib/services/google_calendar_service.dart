@@ -258,54 +258,74 @@ class GoogleCalendarService extends ChangeNotifier {
     final now = DateTime.now();
     final localStart = DateTime(now.year, now.month, now.day);
     final localEnd = localStart.add(const Duration(days: 90));
-    final headers = {'Authorization': 'Bearer $token'};
+    final headers = {
+      'Authorization': 'Bearer $token',
+      'Accept': 'application/json',
+    };
 
-    final listUri = Uri.https(
+    Future<Map<String, dynamic>> getJson(Uri uri) async {
+      final response = await http.get(uri, headers: headers)
+          .timeout(const Duration(seconds: 25));
+      if (response.statusCode == 401) {
+        await _expireCalendarAuthorization(token);
+        throw StateError(
+          'Google Calendar authorization expired. Enable Calendar access again.',
+        );
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw StateError('Google Calendar API returned HTTP ${response.statusCode}.');
+      }
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('Google Calendar returned invalid JSON.');
+      }
+      return decoded;
+    }
+
+    // Read every page. The Calendar API caps page sizes, so a single request
+    // can silently omit calendars or events when an account has many entries.
+    Future<List<Map<String, dynamic>>> getAllPages(Uri baseUri) async {
+      final collected = <Map<String, dynamic>>[];
+      String? pageToken;
+      do {
+        final params = Map<String, String>.from(baseUri.queryParameters);
+        if (pageToken != null) params['pageToken'] = pageToken;
+        final pageUri = baseUri.replace(queryParameters: params);
+        final page = await getJson(pageUri);
+        final items = page['items'];
+        if (items is List) {
+          collected.addAll(
+            items.whereType<Map>().map(
+              (item) => Map<String, dynamic>.from(item),
+            ),
+          );
+        }
+        pageToken = page['nextPageToken']?.toString();
+      } while (pageToken != null && pageToken.isNotEmpty);
+      return collected;
+    }
+
+    final calendarsUri = Uri.https(
       'www.googleapis.com',
       '/calendar/v3/users/me/calendarList',
       {'showHidden': 'false', 'maxResults': '250'},
     );
-    final listResponse = await http.get(listUri, headers: headers);
-    if (listResponse.statusCode == 401) {
-      await _expireCalendarAuthorization(token);
-      throw StateError('Google Calendar authorization expired. Enable Calendar access again.');
-    }
-    if (listResponse.statusCode == 403) {
-      throw StateError(
-        'Google Calendar needs calendar-list permission. Reconnect Calendar access and approve the updated read-only calendar scope.',
-      );
-    }
-    if (listResponse.statusCode < 200 || listResponse.statusCode >= 300) {
-      throw StateError('Could not list Google calendars (HTTP ${listResponse.statusCode}).');
-    }
-    final listDecoded = jsonDecode(listResponse.body);
-    if (listDecoded is! Map<String, dynamic>) {
-      throw const FormatException('Google Calendar returned an invalid calendar list.');
-    }
-    final listed = (listDecoded['items'] as List? ?? const [])
-        .whereType<Map>()
-        .map((entry) => Map<String, dynamic>.from(entry))
-        .where((entry) => entry['selected'] != false)
-        .toList();
-
-    final calendarIds = <String>{};
+    final listed = await getAllPages(calendarsUri);
     final calendars = <String, Map<String, dynamic>>{};
     for (final calendar in listed) {
       final id = (calendar['id'] ?? '').toString();
-      if (id.isEmpty) continue;
-      calendarIds.add(id);
-      calendars[id] = calendar;
+      if (id.isNotEmpty) calendars[id] = calendar;
     }
 
     if (SettingsService.instance.includePublicHolidays) {
       final region = SettingsService.instance.calendarHolidayRegion.toUpperCase();
       final holidayId = switch (region) {
-        'US' => 'en.usa#holiday@group.v.calendar.google.com',
         'IN' => 'en.indian#holiday@group.v.calendar.google.com',
-        _ => '${region.toLowerCase()}.#holiday@group.v.calendar.google.com',
+        'US' => 'en.usa#holiday@group.v.calendar.google.com',
+        _ => null,
       };
-      if (!calendarIds.any((id) => id.contains('#holiday@'))) {
-        calendarIds.add(holidayId);
+      if (holidayId != null &&
+          !calendars.keys.any((id) => id.contains('#holiday@'))) {
         calendars[holidayId] = {
           'id': holidayId,
           'summary': 'Public Holidays & Festivals ($region)',
@@ -314,82 +334,76 @@ class GoogleCalendarService extends ChangeNotifier {
       }
     }
 
-    Future<List<Map<String, dynamic>>> fetchCalendar(String calendarId) async {
+    Future<List<Map<String, dynamic>>> fetchCalendar(
+      String calendarId,
+      Map<String, dynamic> metadata,
+    ) async {
       try {
-        final uri = Uri.https(
-          'www.googleapis.com',
-          '/calendar/v3/calendars/${Uri.encodeComponent(calendarId)}/events',
-          {
-            'timeMin': localStart.toUtc().toIso8601String(),
-            'timeMax': localEnd.toUtc().toIso8601String(),
-            'singleEvents': 'true',
-            'orderBy': 'startTime',
-            'maxResults': '100',
-          },
-        );
-        final response = await http.get(uri, headers: headers);
-        if (response.statusCode == 401) {
-          await _expireCalendarAuthorization(token);
-          throw StateError('Google Calendar authorization expired. Enable Calendar access again.');
-        }
-        if (response.statusCode < 200 || response.statusCode >= 300) {
-          // A private, shared, or unavailable secondary calendar must not hide
-          // events from the other calendars.
-          debugPrint('JARVIS calendar skipped ${calendarId}: HTTP ${response.statusCode}');
-          return const [];
-        }
-        final decoded = jsonDecode(response.body);
-        if (decoded is! Map<String, dynamic>) return const [];
-        final items = decoded['items'];
-        if (items is! List) return const [];
-        final metadata = calendars[calendarId] ?? const <String, dynamic>{};
-        return items.whereType<Map>().map((raw) {
-          final event = Map<String, dynamic>.from(raw);
+        final baseUri = Uri.parse(
+          'https://www.googleapis.com/calendar/v3/calendars/'
+          '${Uri.encodeComponent(calendarId)}/events',
+        ).replace(queryParameters: {
+          'timeMin': localStart.toUtc().toIso8601String(),
+          'timeMax': localEnd.toUtc().toIso8601String(),
+          'singleEvents': 'true',
+          'orderBy': 'startTime',
+          'maxResults': '2500',
+        });
+        final items = await getAllPages(baseUri);
+        final summary = (metadata['summary'] ?? calendarId).toString();
+        final holiday = calendarId.contains('#holiday@') ||
+            RegExp(r'holiday|festival|observance', caseSensitive: false)
+                .hasMatch(summary);
+        return items.where((event) => event['status'] != 'cancelled').map((event) {
           final start = event['start'] is Map
               ? Map<String, dynamic>.from(event['start'] as Map)
               : <String, dynamic>{};
           final allDay = start['date'] != null;
-          final summary = (metadata['summary'] ?? calendarId).toString();
-          final holiday = calendarId.contains('#holiday@') ||
-              RegExp(r'holiday|festival|observance', caseSensitive: false).hasMatch(summary);
           event['calendarId'] = calendarId;
           event['calendarSummary'] = summary;
           event['calendarColor'] = metadata['backgroundColor'] ?? '#00E5FF';
           event['isAllDay'] = allDay;
           event['isHoliday'] = holiday;
-          // Preserve YYYY-MM-DD exactly; parsing it as UTC can shift its day.
-          if (allDay) event['localStartDate'] = start['date'].toString();
+          if (allDay) {
+            // Keep the Google all-day date string intact; it is a calendar
+            // date, not a UTC timestamp and must not shift across time zones.
+            event['localStartDate'] = start['date'].toString();
+          }
           return event;
         }).toList(growable: false);
+      } on StateError catch (error) {
+        if (error.message.toString().toLowerCase().contains('authorization expired')) {
+          rethrow;
+        }
+        debugPrint('JARVIS calendar skipped $calendarId: $error');
+        return const [];
       } catch (error) {
-        if (error is StateError &&
-            error.message.toString().contains('authorization expired')) rethrow;
-        debugPrint('JARVIS calendar fetch failed for $calendarId: $error');
+        debugPrint('JARVIS calendar skipped $calendarId: $error');
         return const [];
       }
     }
 
-    final batches = await Future.wait(calendarIds.map(fetchCalendar));
+    final batches = await Future.wait(
+      calendars.entries.map((entry) => fetchCalendar(entry.key, entry.value)),
+    );
     final merged = <String, Map<String, dynamic>>{};
     for (final batch in batches) {
       for (final event in batch) {
-        final start = event['start'] is Map
-            ? Map<String, dynamic>.from(event['start'] as Map)
-            : <String, dynamic>{};
-        final startKey = (start['date'] ?? start['dateTime'] ?? '').toString();
-        final key = '${(event['summary'] ?? '').toString().trim().toLowerCase()}|$startKey';
-        merged.putIfAbsent(key, () => event);
+        final id = (event['id'] ?? '').toString();
+        final calendarId = (event['calendarId'] ?? '').toString();
+        final key = '$calendarId|$id';
+        if (id.isNotEmpty) merged.putIfAbsent(key, () => event);
       }
     }
     _events = merged.values.toList()
       ..sort((a, b) {
-        String key(Map<String, dynamic> event) {
+        String sortKey(Map<String, dynamic> event) {
           final start = event['start'] is Map
               ? Map<String, dynamic>.from(event['start'] as Map)
               : <String, dynamic>{};
           return (start['date'] ?? start['dateTime'] ?? '').toString();
         }
-        return key(a).compareTo(key(b));
+        return sortKey(a).compareTo(sortKey(b));
       });
     _error = null;
     notifyListeners();
