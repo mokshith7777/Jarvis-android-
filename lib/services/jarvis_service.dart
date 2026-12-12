@@ -299,15 +299,6 @@ class JarvisService extends ChangeNotifier {
     await stopListening();
   }
 
-  void _onFollowUpTimeout() {
-    _followUpSilenceTimer?.cancel();
-    _isInFollowUp = false;
-    _standDown();
-    if (!_shouldListenContinuously) {
-      stopListening();
-    }
-  }
-
   /// Ensures the Google Assistant style continuous listener is running.
   void ensureAlwaysOnRunning() {
     if (_remoteCommandMode || !SettingsService.instance.jarvisAlwaysOn) return;
