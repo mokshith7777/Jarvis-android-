@@ -702,6 +702,24 @@ class MainActivity : FlutterActivity() {
                         }
                     }
 
+                    "takeScreenshotWithMeta" -> {
+                        if (service == null || !AgentAccessibilityService.isConnected) {
+                            result.error(
+                                "SERVICE_OFF",
+                                "Enable the JARVIS Accessibility Service in Android Settings first.",
+                                null
+                            )
+                        } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                            result.error(
+                                "UNSUPPORTED",
+                                "Remote screen snapshots require Android 11 (API 30) or newer.",
+                                null
+                            )
+                        } else {
+                            service.takeScreenshotWithMeta(result)
+                        }
+                    }
+
                     "clickAt" -> {
                         val x = (call.argument<Number>("x") ?: 0).toFloat()
                         val y = (call.argument<Number>("y") ?: 0).toFloat()
