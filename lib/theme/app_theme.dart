@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/settings_service.dart';
 
 /// JARVIS PRO visual system: OLED black, reactor cyan, restrained crimson,
 /// translucent navy surfaces and high-contrast command typography.
@@ -41,15 +42,25 @@ class AppTheme {
     end: Alignment.bottomRight,
   );
 
-  static ThemeData dark() {
+  static ThemeData dark({JarvisAccentTheme accent = JarvisAccentTheme.red}) {
+    final primary = switch (accent) {
+      JarvisAccentTheme.red => crimson,
+      JarvisAccentTheme.blue => neonBlueBright,
+      JarvisAccentTheme.green => const Color(0xFF39F5A5),
+    };
+    final secondary = switch (accent) {
+      JarvisAccentTheme.red => solarOrange,
+      JarvisAccentTheme.blue => const Color(0xFF547BFF),
+      JarvisAccentTheme.green => const Color(0xFFB6FF55),
+    };
     final scheme = ColorScheme.fromSeed(
-      seedColor: indigoLight,
+      seedColor: primary,
       brightness: Brightness.dark,
       surface: slate900,
     ).copyWith(
-      primary: indigoLight,
+      primary: primary,
       onPrimary: slate950,
-      secondary: crimson,
+      secondary: secondary,
       onSecondary: Colors.white,
       surface: slate900,
       surfaceContainer: const Color(0xFF0B1A26),
@@ -68,7 +79,7 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(22),
-          side: BorderSide(color: indigoLight.withValues(alpha: .22)),
+          side: BorderSide(color: primary.withValues(alpha: .28)),
         ),
       ),
     );
