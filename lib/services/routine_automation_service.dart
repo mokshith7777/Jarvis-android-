@@ -61,7 +61,7 @@ class RoutineAutomationService {
           triggerType: AutomationTriggerType.schedule,
           triggerConfig: {'hour': 7, 'minute': 30},
           actionType: AutomationActionType.aiBriefing,
-          actionConfig: {'prompt': 'Prepare a concise morning briefing using my tasks and calendar.'},
+          actionConfig: {'prompt': 'Prepare a concise morning briefing using my tasks and calendar.', 'speak': true},
           cooldownMinutes: 1200,
           quietHoursStart: '22:00',
           quietHoursEnd: '06:30',
@@ -146,20 +146,24 @@ class RoutineAutomationService {
       if (index >= 0) {
         _rules[index] = rule.copyWith(lastTriggeredAt: now);
       }
-      await runRuleNow(rule);
+      await runRuleNow(rule, eventContext: notificationText);
     }
     if (triggered.isNotEmpty) await _persistRules();
     return triggered;
   }
 
-  Future<String> runRuleNow(AutomationRule rule) async {
+  Future<String> runRuleNow(AutomationRule rule, {String? eventContext}) async {
     final started = DateTime.now();
     var succeeded = false;
     var result = 'Automation could not be completed.';
     try {
       switch (rule.actionType) {
         case AutomationActionType.aiBriefing:
-          final prompt = (rule.actionConfig['prompt'] ?? rule.name).toString();
+          final basePrompt = (rule.actionConfig['prompt'] ?? rule.name).toString();
+          final context = eventContext?.trim() ?? '';
+          final prompt = context.isEmpty
+              ? basePrompt
+              : '$basePrompt\\n\\nUser-enabled notification context:\\n$context';
           result = await AiService.instance.generateResponse(prompt);
           if (rule.actionConfig['speak'] == true) {
             await VoiceService.instance.speakStreaming(result);
