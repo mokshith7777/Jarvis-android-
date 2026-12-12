@@ -203,6 +203,8 @@ void main() {
       expect(settings.jarvisWorkflowsEnabled, isTrue);
 
       await settings.setJarvisAlwaysOn(false);
+      await settings.setJarvisAlwaysOn(true);
+      expect(settings.jarvisAlwaysOn, isFalse);
       await settings.setJarvisVoice('friday');
       await settings.setJarvisNeuralVoice('en-US-GuyNeural');
       await settings.setUseNeuralVoice(false);
