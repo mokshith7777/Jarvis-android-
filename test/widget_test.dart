@@ -115,7 +115,7 @@ void main() {
     });
   });
 
-  testWidgets('app completes the cinematic intro and reaches home without Firebase auth', (tester) async {
+  testWidgets('app blocks first-run access when Firebase auth is unavailable', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await SettingsService.instance.init();
 
@@ -125,7 +125,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 700));
 
-    expect(find.byType(HomeScreen), findsOneWidget);
+    expect(find.text('Firebase configuration unavailable'), findsOneWidget);
+    expect(find.byType(HomeScreen), findsNothing);
   });
 
   testWidgets('custom Ollama model survives unrelated settings changes', (
