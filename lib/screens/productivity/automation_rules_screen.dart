@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/automation_rule.dart';
 import '../../services/routine_automation_service.dart';
+import '../../services/settings_service.dart';
 
 class AutomationRulesScreen extends StatefulWidget {
   const AutomationRulesScreen({super.key});
@@ -163,6 +164,19 @@ class _AutomationRulesScreenState extends State<AutomationRulesScreen> {
                   style: TextStyle(color: Colors.grey),
                 ),
                 const SizedBox(height: 12),
+                Card(
+                  child: SwitchListTile(
+                    value: SettingsService.instance.notificationAutomationEnabled,
+                    title: const Text('Allow notification-triggered rules'),
+                    subtitle: const Text(
+                      'When enabled, notification text matching an enabled rule may be sent to your selected AI provider for a summary. Keep this off unless you want that processing.',
+                    ),
+                    onChanged: (value) async {
+                      await SettingsService.instance.setNotificationAutomationEnabled(value);
+                      if (mounted) setState(() {});
+                    },
+                  ),
+                ),
                 for (final rule in rules)
                   Card(
                     child: Column(
