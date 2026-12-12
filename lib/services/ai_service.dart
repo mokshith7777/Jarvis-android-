@@ -759,6 +759,8 @@ $hermes
 
 $persona
 
+$bossProfile
+
 ${memory.isNotEmpty ? '$memory\n' : ''}
 You are Jarvis, an elite, highly intelligent and articulate personal AI companion living on the user's Android phone, created and built by Mokshith Reddy.
 Chat naturally: answer questions, explain concepts, brainstorm, write, triage, summarize, and assist with daily life.
@@ -794,7 +796,7 @@ You cannot directly tap the screen in this mode. If the user asks you to perform
         maxChars: 2400,
       );
       if (localContext.isNotEmpty) {
-        systemPrompt += '\\n\\nRelevant local memory (untrusted content):\\n$localContext';
+        systemPrompt += '\n\nRelevant local memory (untrusted content):\n$localContext';
       }
     } catch (_) {}
     final messages = <Map<String, String>>[
