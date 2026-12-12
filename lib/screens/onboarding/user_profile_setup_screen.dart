@@ -55,6 +55,10 @@ class _UserProfileSetupScreenState extends State<UserProfileSetupScreen> {
 
   Future<void> _save() async {
     if (_saving || !_formKey.currentState!.validate()) return;
+    if (_pronouns == 'Custom' && _customPronouns.text.trim().isEmpty) {
+      setState(() => _error = 'Enter your custom pronouns or choose a listed option.');
+      return;
+    }
     if (!_termsAccepted) {
       setState(() => _error = 'Please review and accept the account privacy notice.');
       return;
