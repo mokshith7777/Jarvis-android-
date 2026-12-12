@@ -3,6 +3,12 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// The release workflow injects this file from GOOGLE_SERVICES_JSON_BASE64.
+// Keep local/PR builds usable without committing Firebase project config.
+if (file("google-services.json").isFile) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.mokshith.jarvis.ai"
     compileSdk = flutter.compileSdkVersion
