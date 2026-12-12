@@ -144,6 +144,50 @@ class _JarvisSettingsScreenState extends State<JarvisSettingsScreen> {
           const SizedBox(height: 20),
           _sectionTitle('Always-On Voice & Speech Synthesis'),
           _voiceCard(theme),
+          const SizedBox(height: 12),
+          _sectionTitle('Hands-Free Voice Mode'),
+          Card(
+            child: Column(
+              children: [
+                SwitchListTile(
+                  value: _settings.wakeWordEnabled,
+                  title: const Text('Wake-word standby'),
+                  subtitle: const Text('Listen for “Hey JARVIS” or “JARVIS”. Microphone access stays active while enabled.'),
+                  onChanged: (value) async {
+                    await _settings.setWakeWordEnabled(value);
+                    if (value) {
+                      final started = await VoiceService.instance.startWakeWordStandby(
+                        onCommand: (command) => JarvisService.instance.processCommand(command),
+                      );
+                      if (!started) {
+                        await _settings.setWakeWordEnabled(false);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Wake-word standby could not start. Check microphone permission and speech recognition availability.')),
+                          );
+                        }
+                      }
+                    } else {
+                      await VoiceService.instance.stopWakeWordStandby();
+                    }
+                    if (mounted) setState(() {});
+                  },
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  value: _settings.duplexModeEnabled,
+                  title: const Text('Duplex conversation'),
+                  subtitle: const Text('Return to listening after JARVIS finishes speaking. Tap the microphone to interrupt speech.'),
+                  onChanged: (value) async {
+                    await _settings.setDuplexModeEnabled(value);
+                    VoiceService.instance.onDuplexCommand =
+                        (command) => JarvisService.instance.processCommand(command);
+                    if (mounted) setState(() {});
+                  },
+                ),
+              ],
+            ),
+          ),
           const SizedBox(height: 20),
           _sectionTitle('Personality & Emotional Intelligence'),
           _personalityCard(theme),
