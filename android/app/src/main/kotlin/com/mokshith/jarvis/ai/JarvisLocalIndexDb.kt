@@ -130,8 +130,12 @@ class JarvisLocalIndexDb private constructor(context: Context) :
             android.util.Log.w("JARVIS_INDEX", "FTS search failed; using LIKE fallback", ftsError)
             try {
                 val where = terms.joinToString(" OR ") { "e.content LIKE ?" }
-                val args = terms.map { "%$it%" }.toTypedArray() +
-                    arrayOf(sourceFilter, sourceFilter, (safeLimit * 5).toString())
+                val args = arrayOf(
+                    *terms.map { "%$it%" }.toTypedArray(),
+                    sourceFilter,
+                    sourceFilter,
+                    (safeLimit * 5).toString()
+                )
                 readableDatabase.rawQuery(
                     """SELECT e._id, e.source, e.package_name, e.content, e.created_at,
                         e.title, e.tags, e.importance, e.source_uri, e.chunk_index
