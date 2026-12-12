@@ -178,6 +178,12 @@ class SettingsService extends ChangeNotifier {
       await _prefs?.setString('ai_model', preset.model);
     }
     notifyListeners();
+    try {
+      await FirebaseAnalytics.instance.logEvent(
+        name: 'ai_provider_selected',
+        parameters: {'provider': value},
+      );
+    } catch (_) {}
   }
 
   String get baseUrl =>
