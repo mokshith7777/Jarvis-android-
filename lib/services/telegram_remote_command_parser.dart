@@ -19,6 +19,18 @@ class TelegramRemoteCommandParser {
     if (value.isEmpty) return false;
     if (_slashSnapshot.hasMatch(value)) return true;
     if (_questionOrDefinition.hasMatch(value)) return false;
+    if (RegExp(r'^(?:screenshot|screen\\s*shot|screen snapshot|snapshot of the screen|ss)[.!]?
+    if (RegExp(r'^ss[.!]?$', caseSensitive: false).hasMatch(value)) return true;
+    return RegExp(
+      r'\b(?:please|jarvis|take|capture|send|get|show|give|grab|share)\b',
+      caseSensitive: false,
+    ).hasMatch(value);
+  }
+
+  static bool canRunScreenSnapshot({required bool ownerAuthorized, required bool optedIn}) =>
+      ownerAuthorized && optedIn;
+}
+, caseSensitive: false).hasMatch(value)) return true;
     if (!_snapshotPhrase.hasMatch(value)) return false;
     if (RegExp(r'^ss[.!]?$', caseSensitive: false).hasMatch(value)) return true;
     return RegExp(
