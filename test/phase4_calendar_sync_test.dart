@@ -10,11 +10,6 @@ import 'package:jarvis_android/services/google_calendar_sync_service.dart';
 import 'package:jarvis_android/models/user_profile.dart';
 import 'package:jarvis_android/services/user_profile_service.dart';
 
-class _FakeUser implements User {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
 class _FakeAuthService extends FirebaseAuthService {
   _FakeAuthService(this.session);
 
