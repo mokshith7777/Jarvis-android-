@@ -1132,6 +1132,46 @@ class MainActivity : FlutterActivity() {
                         }
                     }
 
+                    "showSnapshotCapturedNotification" -> {
+                        try {
+                            if (Build.VERSION.SDK_INT >= 33 &&
+                                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                            ) {
+                                result.success(false)
+                            } else {
+                                val channelId = "jarvis_remote_snapshot"
+                                val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                                if (Build.VERSION.SDK_INT >= 26) {
+                                    manager.createNotificationChannel(
+                                        NotificationChannel(
+                                            channelId,
+                                            "JARVIS screen snapshots",
+                                            NotificationManager.IMPORTANCE_DEFAULT
+                                        ).apply {
+                                            description = "Confirms when an owner-requested screen snapshot has been sent."
+                                        }
+                                    )
+                                }
+                                val builder = if (Build.VERSION.SDK_INT >= 26) {
+                                    Notification.Builder(this, channelId)
+                                } else {
+                                    @Suppress("DEPRECATION")
+                                    Notification.Builder(this)
+                                }
+                                val notification = builder
+                                    .setSmallIcon(applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.ic_menu_camera)
+                                    .setContentTitle("JARVIS screen snapshot sent")
+                                    .setContentText("The requested snapshot was delivered to your paired private Telegram chat.")
+                                    .setAutoCancel(true)
+                                    .setCategory(Notification.CATEGORY_STATUS)
+                                    .build()
+                                manager.notify(7105, notification)
+                                result.success(true)
+                            }
+                        } catch (error: Exception) {
+                            result.error("SNAPSHOT_NOTIFICATION_FAILED", error.message ?: "Unable to post snapshot notification", null)
+                        }
+                    }
                     "showJarvisLaunchNotification" -> {
                         try {
                             if (Build.VERSION.SDK_INT >= 33 &&
