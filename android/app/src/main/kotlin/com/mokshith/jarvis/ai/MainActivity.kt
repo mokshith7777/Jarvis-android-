@@ -1240,8 +1240,8 @@ class MainActivity : FlutterActivity() {
                                 }
                                 val notification = builder
                                     .setSmallIcon(applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.ic_menu_camera)
-                                    .setContentTitle("JARVIS screen snapshot sent")
-                                    .setContentText("The requested snapshot was delivered to your paired private Telegram chat.")
+                                    .setContentTitle("JARVIS screen snapshot captured")
+                                    .setContentText("A requested screen snapshot was captured. Delivery status is available in Task History.")
                                     .setAutoCancel(true)
                                     .setCategory(Notification.CATEGORY_STATUS)
                                     .build()
