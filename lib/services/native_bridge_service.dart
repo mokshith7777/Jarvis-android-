@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'air_gesture_service.dart';
 import 'charging_telemetry_service.dart';
 import 'sentry_service.dart';
+import 'routine_automation_service.dart';
 
 /// Centralized Native Bridge Dispatcher for MethodChannel callbacks.
 ///
@@ -35,6 +36,30 @@ class NativeBridgeService {
         case 'onPowerConnected':
         case 'onPowerDisconnected':
           await ChargingTelemetryService.instance.handleNativeCall(call);
+          await RoutineAutomationService.instance.evaluateEvent(
+            isCharging: call.method == 'onPowerConnected',
+          );
+          break;
+
+        case 'onNotificationEvent':
+          if (SettingsService.instance.notificationAutomationEnabled) {
+            final payload = call.arguments as Map?;
+            final title = (payload?['title'] ?? '').toString();
+            final body = (payload?['text'] ?? '').toString();
+            final combined = '$title $body'.trim();
+            if (combined.isNotEmpty) {
+              await RoutineAutomationService.instance.evaluateEvent(
+                notificationText: combined,
+              );
+            }
+          }
+          break;
+
+        case 'onWifiStateChanged':
+          final payload = call.arguments as Map?;
+          await RoutineAutomationService.instance.evaluateEvent(
+            wifiConnected: payload?['connected'] == true,
+          );
           break;
 
         case 'onSentryMovementDetected':
