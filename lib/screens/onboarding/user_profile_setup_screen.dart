@@ -75,7 +75,7 @@ class _UserProfileSetupScreenState extends State<UserProfileSetupScreen> {
         fullName: _name.text.trim(),
         preferredTitle: _title == 'First name'
             ? (_customTitle.text.trim().isEmpty
-                ? _name.text.trim().split(RegExp(r'\\s+')).first
+                ? _name.text.trim().split(RegExp(r'\s+')).first
                 : _customTitle.text.trim())
             : _title,
         pronouns: _pronouns == 'Custom' ? _customPronouns.text.trim() : _pronouns,
@@ -212,7 +212,7 @@ class _UserProfileSetupScreenState extends State<UserProfileSetupScreen> {
                     validator: (v) {
                       final value = (v ?? '').trim();
                       if (value.isEmpty) return null;
-                      final digits = value.replaceAll(RegExp(r'\\D'), '');
+                      final digits = value.replaceAll(RegExp(r'\D'), '');
                       return digits.length < 10 || digits.length > 15 ? 'Enter a valid phone number.' : null;
                     },
                   ),
