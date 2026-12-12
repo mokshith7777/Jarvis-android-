@@ -132,7 +132,11 @@ class _JarvisProAppState extends State<JarvisProApp> {
   Widget _buildMainExperience() => const HomeScreen();
 
   Widget _buildDestination() {
-    if (!widget.firebaseReady) return _buildMainExperience();
+    if (!widget.firebaseReady) {
+      // Never bypass authentication/profile setup when Firebase is unavailable.
+      // Showing Home here silently creates an unauthenticated first-run path.
+      return const _FirebaseUnavailableScreen();
+    }
     if (!_authResolved) {
       return const Scaffold(
         backgroundColor: Color(0xFF050505),
@@ -171,6 +175,51 @@ class _JarvisProAppState extends State<JarvisProApp> {
       darkTheme: AppTheme.dark(),
       themeMode: _settings.themeMode,
       home: JarvisProIntro(child: destination),
+    );
+  }
+}
+
+
+class _FirebaseUnavailableScreen extends StatelessWidget {
+  const _FirebaseUnavailableScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF050505),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Padding(
+              padding: const EdgeInsets.all(28),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.cloud_off_rounded,
+                      color: Color(0xFFFF6B6B), size: 52),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Firebase configuration unavailable',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'JARVIS cannot safely continue to sign-in or profile setup until Firebase is initialized. Check the Android google-services.json or the Firebase build configuration, then restart the app.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white70, height: 1.5),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
