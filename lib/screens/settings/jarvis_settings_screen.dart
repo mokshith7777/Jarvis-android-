@@ -139,6 +139,9 @@ class _JarvisSettingsScreenState extends State<JarvisSettingsScreen> {
             ),
           ),
           const SizedBox(height: 12),
+          _sectionTitle('JARVIS Neon Theme'),
+          _accentThemeCard(theme),
+          const SizedBox(height: 20),
           _sectionTitle('JARVIS Screen (HUD Visual Style)'),
           _screenStyleCard(theme),
           const SizedBox(height: 20),
@@ -227,6 +230,60 @@ class _JarvisSettingsScreenState extends State<JarvisSettingsScreen> {
           ),
         ),
       );
+
+
+  Widget _accentThemeCard(ThemeData theme) {
+    final selected = _settings.accentTheme;
+    const palettes = <(JarvisAccentTheme, String, Color, Color)>[
+      (JarvisAccentTheme.red, 'NEON RED', Color(0xFFFF315E), Color(0xFFFF6D3A)),
+      (JarvisAccentTheme.blue, 'NEON BLUE', Color(0xFF00CFEA), Color(0xFF547BFF)),
+      (JarvisAccentTheme.green, 'NEON GREEN', Color(0xFF39F5A5), Color(0xFFB6FF55)),
+    ];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('OLED black · glowing accent system', style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Text('Choose a palette for the app. Your selection is saved on this device.',
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+          const SizedBox(height: 14),
+          Row(children: palettes.map((palette) {
+            final (value, label, start, end) = palette;
+            final active = selected == value;
+            return Expanded(child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () async {
+                  await _settings.setAccentTheme(value);
+                  if (mounted) setState(() {});
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 5),
+                  decoration: BoxDecoration(
+                    color: start.withValues(alpha: active ? .16 : .06),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: start.withValues(alpha: active ? .95 : .35), width: active ? 1.8 : 1),
+                    boxShadow: active ? [BoxShadow(color: start.withValues(alpha: .22), blurRadius: 14)] : const [],
+                  ),
+                  child: Column(children: [
+                    Container(width: 30, height: 5, decoration: BoxDecoration(
+                      gradient: LinearGradient(colors: [start, end]), borderRadius: BorderRadius.circular(8))),
+                    const SizedBox(height: 9),
+                    Text(label, textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: start)),
+                    if (active) const Padding(padding: EdgeInsets.only(top: 5), child: Icon(Icons.check_circle, size: 14)),
+                  ]),
+                ),
+              ),
+            ));
+          }).toList()),
+        ]),
+      ),
+    );
+  }
 
   // ---------------------------------------------------------------------------
   // 0. JARVIS Screen (Visual Style) Card
