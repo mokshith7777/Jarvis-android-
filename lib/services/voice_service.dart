@@ -74,7 +74,7 @@ class VoiceService {
   static List<String> splitSentenceChunks(String text) {
     final clean = text.trim();
     if (clean.isEmpty) return const [];
-    return RegExp(r'[^.!?\\n]+[.!?]*|\\n+')
+    return RegExp(r'[^.!?\n]+[.!?]*|\n+')
         .allMatches(clean)
         .map((match) => match.group(0)!.trim())
         .where((part) => part.isNotEmpty)
@@ -93,7 +93,7 @@ class VoiceService {
         if (!_wakeWordStandby || !isFinal) return;
         final value = words.trim();
         if (value.isEmpty) return;
-        final match = RegExp(r'^(?:hey\\s+)?jarvis\\b[\\s,.:;-]*(.*)
+        final match = RegExp(r'^(?:hey\s+)?jarvis\b[\s,.:;-]*(.*)
 
   void _initNativeSpeechChannel() {
     _nativeSpeechChannel.setMethodCallHandler((call) async {
