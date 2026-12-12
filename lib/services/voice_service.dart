@@ -1,9 +1,7 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -52,36 +50,22 @@ class VoiceService {
 
   void _setDuplexState(DuplexVoiceState value) {
     duplexState.value = value;
-    final phase = switch (value) {
-      DuplexVoiceState.idle || DuplexVoiceState.wakeWordStandby => 'idle',
-      DuplexVoiceState.listening => 'listening',
-      DuplexVoiceState.thinking => 'thinking',
-      DuplexVoiceState.speaking => 'speaking',
-    };
-    final status = switch (value) {
-      DuplexVoiceState.idle => 'STANDBY',
-      DuplexVoiceState.wakeWordStandby => 'WAKE-WORD STANDBY',
-      DuplexVoiceState.listening => 'LISTENING',
-      DuplexVoiceState.thinking => 'THINKING',
-      DuplexVoiceState.speaking => 'SPEAKING',
-    };
-    unawaited(FlutterOverlayWindow.shareData(jsonEncode({
-      'type': 'jarvis_state', 'phase': phase, 'status': status,
-    })));
   }
 
   @visibleForTesting
   static List<String> splitSentenceChunks(String text) {
     final clean = text.trim();
     if (clean.isEmpty) return const [];
-    return RegExp(r'[^.!?\n]+[.!?]*|\n+')
+    return RegExp(r'[^.!?\\n]+[.!?]*|\\n+')
         .allMatches(clean)
         .map((match) => match.group(0)!.trim())
         .where((part) => part.isNotEmpty)
         .toList(growable: false);
   }
 
-  Future<bool> startWakeWordStandby({required ValueChanged<String> onCommand}) async {
+  Future<bool> startWakeWordStandby({
+    required ValueChanged<String> onCommand,
+  }) async {
     if (!SettingsService.instance.wakeWordEnabled) return false;
     _wakeWordStandby = true;
     _wakePhraseHeard = false;
@@ -90,11 +74,10 @@ class VoiceService {
     final started = await startListening(
       continuous: true,
       onResult: (words, isFinal, candidates) {
-        if (!_wakeWordStandby || !isFinal) return;
+        if (!_wakeWordStandby || !isFinal || words.trim().isEmpty) return;
         final value = words.trim();
-        if (value.isEmpty) return;
-        final match = RegExp(r'^(?:hey\s+)?jarvis\b[\s,.:;-]*(.*)
-
+        final match = RegExp(
+          r'^(?:hey\\s+)?jarvis\\b[\\s,.:;-]*(.*)
   void _initNativeSpeechChannel() {
     _nativeSpeechChannel.setMethodCallHandler((call) async {
       switch (call.method) {
@@ -213,7 +196,6 @@ class VoiceService {
 
       _tts.setStartHandler(() {
         isSpeaking.value = true;
-    _setDuplexState(DuplexVoiceState.speaking);
       });
       _tts.setCompletionHandler(() {
         isSpeaking.value = false;
@@ -327,6 +309,7 @@ class VoiceService {
 
     await stopSpeaking();
     isSpeaking.value = true;
+    _setDuplexState(DuplexVoiceState.speaking);
 
     try {
       // 1. Try Ultra-Realistic Studio Neural Voice if enabled
@@ -376,8 +359,9 @@ class VoiceService {
     } catch (_) {}
   }
 }
-, caseSensitive: false)
-            .firstMatch(value);
+,
+          caseSensitive: false,
+        ).firstMatch(value);
         if (match != null) {
           final command = (match.group(1) ?? '').trim();
           if (command.isNotEmpty) {
@@ -433,14 +417,15 @@ class VoiceService {
 
   Future<void> speakStreaming(String text) async {
     final chunks = splitSentenceChunks(text);
-    if (chunks.isEmpty) return;
     for (final chunk in chunks) {
       await speak(chunk);
     }
-    if (SettingsService.instance.duplexModeEnabled && onDuplexCommand != null) {
+    if (SettingsService.instance.duplexModeEnabled &&
+        onDuplexCommand != null) {
       await listenOrBargeIn();
-    } else if (_wakeWordStandby) {
-      _setDuplexState(DuplexVoiceState.wakeWordStandby);
+    } else if (SettingsService.instance.wakeWordEnabled &&
+        onWakeWordCommand != null) {
+      await startWakeWordStandby(onCommand: onWakeWordCommand!);
     } else {
       _setDuplexState(DuplexVoiceState.idle);
     }
