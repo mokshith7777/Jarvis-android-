@@ -149,29 +149,12 @@ class _JarvisSettingsScreenState extends State<JarvisSettingsScreen> {
           Card(
             child: Column(
               children: [
-                SwitchListTile(
-                  value: _settings.wakeWordEnabled,
-                  title: const Text('Wake-word standby'),
-                  subtitle: const Text('Listen for “Hey JARVIS” or “JARVIS”. Microphone access stays active while enabled.'),
-                  onChanged: (value) async {
-                    await _settings.setWakeWordEnabled(value);
-                    if (value) {
-                      final started = await VoiceService.instance.startWakeWordStandby(
-                        onCommand: (command) => JarvisService.instance.processCommand(command),
-                      );
-                      if (!started) {
-                        await _settings.setWakeWordEnabled(false);
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Wake-word standby could not start. Check microphone permission and speech recognition availability.')),
-                          );
-                        }
-                      }
-                    } else {
-                      await VoiceService.instance.stopWakeWordStandby();
-                    }
-                    if (mounted) setState(() {});
-                  },
+                const ListTile(
+                  leading: Icon(Icons.mic_off_outlined),
+                  title: Text('Wake word · Microphone off'),
+                  subtitle: Text(
+                    'Continuous SpeechRecognizer standby has been disabled. Hey JARVIS will remain unavailable until a true on-device keyword detector or Android default-assistant handoff is installed. Tap the microphone to issue a single command.',
+                  ),
                 ),
                 const Divider(height: 1),
                 SwitchListTile(
@@ -434,27 +417,17 @@ class _JarvisSettingsScreenState extends State<JarvisSettingsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Always-on Hands-free toggle
-            SwitchListTile(
+            const ListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text(
-                'Always-On Continuous Listening',
+              leading: Icon(Icons.mic_off_outlined),
+              title: Text(
+                'Microphone standby: OFF',
                 style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
               ),
-              subtitle: const Text(
-                'Wake-word listening is OFF by default. Microphone access starts only after the user explicitly enables and starts voice listening.',
+              subtitle: Text(
+                'JARVIS does not continuously listen in the background. Voice capture starts only after an explicit microphone action.',
                 style: TextStyle(fontSize: 12),
               ),
-              value: _settings.jarvisAlwaysOn,
-              onChanged: (val) async {
-                await _settings.setJarvisAlwaysOn(val);
-                if (val) {
-                  JarvisService.instance.ensureAlwaysOnRunning();
-                } else {
-                  JarvisService.instance.stopAlwaysOn();
-                }
-                setState(() {});
-              },
             ),
             const Divider(height: 24),
 
