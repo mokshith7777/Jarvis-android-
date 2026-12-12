@@ -374,6 +374,13 @@ class SettingsService extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool get notificationAutomationEnabled =>
+      _prefs?.getBool('notification_automation_enabled') ?? false;
+  Future<void> setNotificationAutomationEnabled(bool value) async {
+    await _prefs?.setBool('notification_automation_enabled', value);
+    notifyListeners();
+  }
+
   /// Voice profile: 'paul' (British Jarvis), 'friday' (Irish), 'stark' (US), 'kip' (Deep), 'cortana' (Smooth).
   String get jarvisVoice => _prefs?.getString('jarvis_voice') ?? 'paul';
   Future<void> setJarvisVoice(String value) async {
