@@ -138,8 +138,11 @@ class JarvisService extends ChangeNotifier {
   ProactiveSuggestion? _pendingProactiveSuggestion;
   final List<Map<String, String>> _dialogHistory = [];
 
-  bool get isAlwaysOn => SettingsService.instance.jarvisAlwaysOn;
-  bool get _shouldListenContinuously => isAlwaysOn;
+  // Always-on SpeechRecognizer mode is deliberately unavailable. Until a
+  // real local KWS engine or Android assistant role is installed, JARVIS must
+  // never start background microphone capture.
+  bool get isAlwaysOn => false;
+  bool get _shouldListenContinuously => false;
   ProactiveSuggestion? get pendingProactiveSuggestion => _pendingProactiveSuggestion;
   bool get isAwaitingProactiveConfirmation => _pendingProactiveSuggestion != null;
 
@@ -285,23 +288,15 @@ class JarvisService extends ChangeNotifier {
   /// Engages immediate hands-free follow-up continuous listening after speaking.
   /// Allows the user to ask follow-up questions or give consecutive commands
   /// without repeating the wake word.
+  /// Ends the current interaction without reopening the microphone.
+  /// Follow-up commands require a fresh, explicit microphone tap.
   Future<void> _startFollowUpListening() async {
     if (_remoteCommandMode) return;
     _followUpSilenceTimer?.cancel();
     _speechSilenceTimer?.cancel();
-
-    _wakeUp();
-    _isInFollowUp = true;
-    _phase = JarvisPhase.listening;
-    _statusMessage = 'LISTENING // ASK A FOLLOW-UP OR COMMAND';
-    notifyListeners();
-
-    await startListening(manual: true);
-
-    // 7.5 second conversational window before standing down
-    _followUpSilenceTimer = Timer(const Duration(milliseconds: 7500), () {
-      _onFollowUpTimeout();
-    });
+    _isInFollowUp = false;
+    _standDown();
+    await stopListening();
   }
 
   void _onFollowUpTimeout() {
@@ -444,28 +439,14 @@ class JarvisService extends ChangeNotifier {
 
   /// Toggles Always-On Hands-Free continuous listening mode.
   Future<void> toggleAlwaysOn() async {
-    final current = SettingsService.instance.jarvisAlwaysOn;
-    final next = !current;
-    await SettingsService.instance.setJarvisAlwaysOn(next);
+    await SettingsService.instance.setJarvisAlwaysOn(false);
+    stopAlwaysOn();
+    const msg =
+        'Background wake-word listening is unavailable. The microphone stays off until you tap the microphone button.';
+    _lastJarvisSpeech = msg;
+    _statusMessage = 'MICROPHONE OFF // TAP TO TALK';
     notifyListeners();
-
-    if (next) {
-      _wakeUp();
-      ensureAlwaysOnRunning();
-      const msg =
-          'Always-On continuous listening active, sir. Say "Hey Jarvis" anytime.';
-      _lastJarvisSpeech = msg;
-      _statusMessage = 'STANDBY // SAY "HEY JARVIS"';
-      notifyListeners();
-      await _speak(msg);
-    } else {
-      stopAlwaysOn();
-      const msg = 'Always-On listening standby, sir.';
-      _lastJarvisSpeech = msg;
-      _statusMessage = 'READY // TAP TO TALK';
-      notifyListeners();
-      await _speak(msg);
-    }
+    await _speak(msg);
   }
 
   /// Session guard to ensure rich executive greeting is spoken once per session upon launch
@@ -1047,19 +1028,20 @@ class JarvisService extends ChangeNotifier {
       return;
     }
 
-    // 3. Hands-Free Always-On toggle commands
+    // Always-on speech recognition is disabled until a genuine KWS engine
+    // or Android assistant integration is installed and verified.
     if (lower == 'always on' ||
         lower == 'activate always on' ||
         lower == 'hands free' ||
         lower == 'continuous listening' ||
         lower == 'turn on always on' ||
         lower == 'enable always on') {
-      await SettingsService.instance.setJarvisAlwaysOn(true);
-      ensureAlwaysOnRunning();
-      const reply = 'Always-on continuous listening engaged, sir.';
+      await SettingsService.instance.setJarvisAlwaysOn(false);
+      const reply =
+          'Background wake-word detection is not installed yet. The microphone remains off; tap the microphone button for a one-shot command.';
       _lastJarvisSpeech = reply;
       _phase = JarvisPhase.speaking;
-      _statusMessage = 'ALWAYS-ON RECEPTORS ACTIVE';
+      _statusMessage = 'MICROPHONE OFF // TAP TO TALK';
       notifyListeners();
       await _speak(reply);
       return;
