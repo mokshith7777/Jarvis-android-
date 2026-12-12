@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'calendar_reminder_service.dart';
+import 'google_calendar_service.dart';
 import 'conversational_memory_service.dart';
 import 'user_profile_service.dart';
 import 'hermes_evolution_service.dart';
@@ -674,6 +675,54 @@ class PersonalityService extends ChangeNotifier {
         final topEvent = calendarItems.first;
         final eTime = DateFormat('h:mm a').format(topEvent.dateTime);
         parts.add('You have an upcoming event scheduled today: "${topEvent.title}" at $eTime.');
+      }
+    } catch (_) {}
+
+    // Google Calendar events and regional observances are included when the
+    // user has explicitly connected Calendar in this app session.
+    try {
+      final googleEvents = GoogleCalendarService.instance.events;
+      final todayEvents = googleEvents.where((event) {
+        final start = event['start'] is Map
+            ? Map<String, dynamic>.from(event['start'] as Map)
+            : <String, dynamic>{};
+        final allDayRaw = start['date']?.toString();
+        final eventDate = allDayRaw != null
+            ? DateTime.tryParse('${allDayRaw}T00:00:00')
+            : DateTime.tryParse(start['dateTime']?.toString() ?? '')?.toLocal();
+        if (eventDate == null) return false;
+        return eventDate.year == now.year &&
+            eventDate.month == now.month &&
+            eventDate.day == now.day &&
+            (allDayRaw != null || !eventDate.isBefore(now));
+      }).toList();
+      if (todayEvents.isNotEmpty) {
+        final first = todayEvents.first;
+        final firstStart = first['start'] is Map
+            ? Map<String, dynamic>.from(first['start'] as Map)
+            : <String, dynamic>{};
+        final allDay = firstStart['date'] != null;
+        final title = (first['summary'] ?? 'Untitled event').toString();
+        final time = allDay
+            ? 'all day'
+            : DateFormat('h:mm a').format(
+                DateTime.parse(firstStart['dateTime'].toString()).toLocal(),
+              );
+        final holidayCount = todayEvents.where((e) => e['isHoliday'] == true).length;
+        final regularCount = todayEvents.length - holidayCount;
+        if (regularCount > 0) {
+          parts.add(
+            'Google Calendar shows $regularCount event(s) today, starting with $title at $time.',
+          );
+        }
+        if (holidayCount > 0) {
+          final holidayNames = todayEvents
+              .where((e) => e['isHoliday'] == true)
+              .take(2)
+              .map((e) => (e['summary'] ?? 'Public observance').toString())
+              .join(' and ');
+          parts.add('Today includes $holidayCount public holiday or festival observance(s): $holidayNames.');
+        }
       }
     } catch (_) {}
 
