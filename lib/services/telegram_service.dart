@@ -410,39 +410,87 @@ class TelegramService extends ChangeNotifier {
 
   Future<bool> sendPhoto(String chatId, dynamic photoData,
       {String? caption}) async {
-    if (_token.isEmpty) return false;
+    if (_token.isEmpty) {
+      _lastError = 'Telegram bot token is not configured.';
+      notifyListeners();
+      return false;
+    }
+    final List<int> bytes;
     try {
-      final List<int> bytes = photoData is String
+      bytes = photoData is String
           ? base64Decode(photoData)
           : (photoData as List<int>);
-      if (bytes.isEmpty) return false;
+    } catch (error) {
+      _lastError = 'Screenshot data is invalid: ${_safeError(error)}';
+      notifyListeners();
+      return false;
+    }
+    if (bytes.isEmpty) {
+      _lastError = 'Screenshot image is empty.';
+      notifyListeners();
+      return false;
+    }
 
-      final request = http.MultipartRequest('POST', _apiUri('sendPhoto'))
-        ..fields['chat_id'] = chatId
-        ..fields['caption'] = RemoteCommandPolicy.sanitizeOutboundText(
-          caption ?? 'JARVIS screenshot',
-          secrets: [
+    final safeCaption = RemoteCommandPolicy.sanitizeOutboundText(
+      caption ?? 'JARVIS screenshot',
+      secrets: [
         _token,
         SettingsService.instance.apiKey,
         SettingsService.instance.homeAssistantToken,
       ],
-        )
-        ..files.add(http.MultipartFile.fromBytes(
-          'photo',
-          bytes,
-          filename: 'jarvis-screen.jpg',
-        ));
-
-      final response = await _httpClient.send(request).timeout(
-            const Duration(seconds: 30),
-          );
-      final body = await response.stream.bytesToString();
-      if (response.statusCode != 200) return false;
-      final decoded = jsonDecode(body);
-      return decoded is Map && decoded['ok'] == true;
-    } catch (_) {
-      return false;
+    );
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        final request = http.MultipartRequest('POST', _apiUri('sendPhoto'))
+          ..fields['chat_id'] = chatId
+          ..fields['caption'] = safeCaption
+          ..files.add(http.MultipartFile.fromBytes(
+            'photo',
+            bytes,
+            filename: 'jarvis-screen.jpg',
+            contentType: MediaType('image', 'jpeg'),
+          ));
+        final streamed = await _httpClient.send(request).timeout(
+          const Duration(seconds: 30),
+        );
+        final response = await http.Response.fromStream(streamed);
+        Map<String, dynamic> decoded = <String, dynamic>{};
+        try {
+          final value = jsonDecode(response.body);
+          if (value is Map) decoded = Map<String, dynamic>.from(value);
+        } catch (_) {}
+        final ok = response.statusCode == 200 && decoded['ok'] == true;
+        if (ok) {
+          _lastError = '';
+          return true;
+        }
+        final description =
+            (decoded['description'] ?? 'Telegram rejected the photo upload.')
+                .toString();
+        _lastError = 'Telegram HTTP ${response.statusCode}: $description';
+        debugPrint('JARVIS Telegram sendPhoto failed: $_lastError');
+        notifyListeners();
+        return false;
+      } on SocketException catch (error) {
+        _lastError = 'Network error sending Telegram photo: ${_safeError(error)}';
+        if (attempt == 0) {
+          await Future<void>.delayed(const Duration(milliseconds: 700));
+          continue;
+        }
+      } on TimeoutException catch (error) {
+        _lastError = 'Telegram photo upload timed out: ${_safeError(error)}';
+        if (attempt == 0) {
+          await Future<void>.delayed(const Duration(milliseconds: 700));
+          continue;
+        }
+      } catch (error) {
+        _lastError = 'Telegram photo upload failed: ${_safeError(error)}';
+        debugPrint('JARVIS Telegram sendPhoto exception: $_lastError');
+        break;
+      }
     }
+    notifyListeners();
+    return false;
   }
 
   _TelegramMediaDescriptor? _describeMedia(Map message) {
