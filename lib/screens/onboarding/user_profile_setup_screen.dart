@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/user_profile.dart';
 import '../../services/user_profile_service.dart';
+import '../../services/firebase_auth_service.dart';
 
 class UserProfileSetupScreen extends StatefulWidget {
   const UserProfileSetupScreen({
@@ -129,6 +130,26 @@ class _UserProfileSetupScreenState extends State<UserProfileSetupScreen> {
                 children: [
                   const Text('PERSONAL AI COMMAND CENTER',
                       style: TextStyle(color: _cyan, letterSpacing: 2, fontSize: 11)),
+                  if (FirebaseAuthService.isOwnerAccount(widget.user)) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF00DFA5).withValues(alpha: .10),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFF00DFA5).withValues(alpha: .45)),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.verified_user, color: Color(0xFF00DFA5), size: 16),
+                          SizedBox(width: 8),
+                          Text('VERIFIED OWNER ADMIN ACCOUNT',
+                              style: TextStyle(color: Color(0xFF00DFA5), fontSize: 10, letterSpacing: 1.1, fontWeight: FontWeight.w700)),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   const Text('Set up your profile',
                       style: TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w700)),
