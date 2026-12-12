@@ -55,13 +55,21 @@ class UserProfileService {
           await _writeLocal(cloudProfile);
         }
       }
-      await doc.set({
+      final activity = {
         'lastActiveAt': FieldValue.serverTimestamp(),
         'email': user.email ?? profile?.email ?? '',
         'authProvider': user.providerData.isNotEmpty
             ? user.providerData.first.providerId
             : 'unknown',
-      }, SetOptions(merge: true));
+      };
+      if (cloud == null && profile != null) {
+        await doc.set({
+          ...profile.toJson(),
+          ...activity,
+        }, SetOptions(merge: true));
+      } else {
+        await doc.set(activity, SetOptions(merge: true));
+      }
     } catch (_) {
       // Keep local-first profile access when Firestore is temporarily offline.
     }
@@ -97,9 +105,10 @@ class UserProfileService {
 
   Future<bool> isProfileCompleteFor(String uid) async {
     final prefs = await SharedPreferences.getInstance();
-    if (prefs.getBool('profile_complete_$uid') == true) return true;
-    if (_activeProfile?.uid == uid && _activeProfile!.fullName.trim().isNotEmpty) {
-      return true;
+    final profile = _activeProfile;
+    if (profile?.uid == uid && profile!.fullName.trim().isNotEmpty) {
+      return prefs.getBool('profile_complete_$uid') == true ||
+          profile.fullName.trim().isNotEmpty;
     }
     return false;
   }
