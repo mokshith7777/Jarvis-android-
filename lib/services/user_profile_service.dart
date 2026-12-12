@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -46,7 +47,7 @@ class UserProfileService {
 
     final doc = FirebaseFirestore.instance.collection('users').doc(user.uid);
     try {
-      final snapshot = await doc.get();
+      final snapshot = await doc.get().timeout(const Duration(seconds: 8));
       final cloud = snapshot.data();
       if (cloud != null) {
         final cloudProfile = UserProfile.fromJson({...cloud, 'uid': user.uid});
@@ -66,9 +67,10 @@ class UserProfileService {
         await doc.set({
           ...profile.toJson(),
           ...activity,
-        }, SetOptions(merge: true));
+        }, SetOptions(merge: true)).timeout(const Duration(seconds: 8));
       } else {
-        await doc.set(activity, SetOptions(merge: true));
+        await doc.set(activity, SetOptions(merge: true))
+            .timeout(const Duration(seconds: 8));
       }
     } catch (_) {
       // Keep local-first profile access when Firestore is temporarily offline.
@@ -92,15 +94,33 @@ class UserProfileService {
     if (_activeUid != null && _activeUid != profile.uid) {
       throw StateError('Profile does not belong to the active account.');
     }
+
+    // Commit locally first. A slow/offline Firestore request must never keep
+    // the onboarding screen spinning or prevent the owner from entering JARVIS.
     await _writeLocal(profile);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('profile_complete_${profile.uid}', true);
     _activeUid = profile.uid;
     _activeProfile = profile;
-    await FirebaseFirestore.instance.collection('users').doc(profile.uid).set({
-      ...profile.toJson(),
-      'lastActiveAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+
+    // Cloud sync is best-effort and bounded. The local profile remains usable
+    // even when Firestore is unavailable or its rules need attention.
+    unawaited(_syncProfileToCloud(profile));
+  }
+
+  Future<void> _syncProfileToCloud(UserProfile profile) async {
+    try {
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(profile.uid)
+          .set({
+            ...profile.toJson(),
+            'lastActiveAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true))
+          .timeout(const Duration(seconds: 10));
+    } catch (error) {
+      debugPrint('JARVIS profile cloud sync deferred: $error');
+    }
   }
 
   Future<bool> isProfileCompleteFor(String uid) async {
@@ -137,7 +157,13 @@ class UserProfileService {
   }
 
   Future<void> logProfileCompleted() async {
-    await FirebaseAnalytics.instance.logEvent(name: 'profile_completed');
+    try {
+      await FirebaseAnalytics.instance
+          .logEvent(name: 'profile_completed')
+          .timeout(const Duration(seconds: 3));
+    } catch (error) {
+      debugPrint('JARVIS profile analytics deferred: $error');
+    }
   }
 
   Future<void> logFeatureUsed(String featureName) async {
