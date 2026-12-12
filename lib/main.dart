@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 
@@ -24,6 +25,36 @@ import 'services/video_generation_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Prefer explicit CI-injected Firebase options; fall back to Android's
+  // google-services.json resources for local builds.
+  var firebaseReady = false;
+  try {
+    const apiKey = String.fromEnvironment('JARVIS_FIREBASE_API_KEY');
+    const appId = String.fromEnvironment('JARVIS_FIREBASE_ANDROID_APP_ID');
+    const messagingSenderId =
+        String.fromEnvironment('JARVIS_FIREBASE_MESSAGING_SENDER_ID');
+    const projectId = String.fromEnvironment('JARVIS_FIREBASE_PROJECT_ID');
+    final hasExplicitOptions = apiKey.isNotEmpty &&
+        appId.isNotEmpty &&
+        messagingSenderId.isNotEmpty &&
+        projectId.isNotEmpty;
+    await Firebase.initializeApp(
+      options: hasExplicitOptions
+          ? const FirebaseOptions(
+              apiKey: apiKey,
+              appId: appId,
+              messagingSenderId: messagingSenderId,
+              projectId: projectId,
+              storageBucket: 'jarvis-android77.firebasestorage.app',
+            )
+          : null,
+    );
+    firebaseReady = true;
+  } catch (error) {
+    debugPrint('JARVIS Firebase initialization unavailable: $error');
+  }
+
   NativeBridgeService.instance.init();
 
   final settings = SettingsService.instance;
@@ -43,7 +74,7 @@ Future<void> main() async {
   _wireTelegram(executor, settings);
   _wireOverlayCommands(executor);
 
-  runApp(const JarvisProApp());
+  runApp(JarvisProApp(firebaseReady: firebaseReady));
 }
 
 /// Minimal Telegram bridge: plain chat plus a few status/task commands.
