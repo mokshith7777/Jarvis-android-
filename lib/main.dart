@@ -177,6 +177,7 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
         bytes,
         caption: 'JARVIS Screen Snapshot · $clock · $activeApp',
       );
+      await UserProfileService.instance.logFeatureUsed('remote_screen_snapshot');
       await executor.recordExternalEvent(
         title: 'Remote screen snapshot',
         succeeded: sent,
