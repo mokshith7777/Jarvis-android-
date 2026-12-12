@@ -5,6 +5,7 @@ import 'air_gesture_service.dart';
 import 'charging_telemetry_service.dart';
 import 'sentry_service.dart';
 import 'routine_automation_service.dart';
+import 'settings_service.dart';
 
 /// Centralized Native Bridge Dispatcher for MethodChannel callbacks.
 ///
