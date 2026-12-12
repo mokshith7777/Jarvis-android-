@@ -363,7 +363,7 @@ class _GoogleCalendarScreenState extends State<GoogleCalendarScreen> {
       children: [
         ListTile(
           title: Text(_calendar.user?.email ?? 'Connected account'),
-          subtitle: const Text('All selected calendars · Next 90 days'),
+          subtitle: const Text('All calendars · Next 90 days'),
           trailing: TextButton(
             onPressed: _calendar.isBusy
                 ? null
