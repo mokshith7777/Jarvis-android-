@@ -968,7 +968,7 @@ class JarvisService extends ChangeNotifier {
       _lastJarvisSpeech = text;
       return;
     }
-    await _voice.speak(text);
+    await _voice.speakStreaming(text);
   }
 
   Future<void> processCommand(String command) async {
