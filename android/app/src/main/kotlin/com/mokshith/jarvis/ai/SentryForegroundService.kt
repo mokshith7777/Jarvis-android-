@@ -36,7 +36,8 @@ class SentryForegroundService : Service(), SensorEventListener {
  private var motion:Sensor?=null
  private var camera:CameraDevice?=null
  private var session:CameraCaptureSession?=null
- private var reader:ImageReader?=null
+ private var warmupReader:ImageReader?=null
+ private var jpegReader:ImageReader?=null
  private var latest:Location?=null
  private var lastTrigger=0L
  private var candidate=0L
@@ -113,31 +114,161 @@ class SentryForegroundService : Service(), SensorEventListener {
  private fun capturePhoto(done:(ByteArray)->Unit){
   if(!allowed(Manifest.permission.CAMERA)){done(ByteArray(0));return}
   val h=worker?:run{done(ByteArray(0));return}
-  try{
-   // SENTRY evidence must use the user-requested front-facing camera only.
-   // Never fall back to the rear camera if no front camera is available.
-   val id=cameras?.cameraIdList?.firstOrNull{
-    cameras?.getCameraCharacteristics(it)?.get(CameraCharacteristics.LENS_FACING)==CameraCharacteristics.LENS_FACING_FRONT
+  val finished=AtomicBoolean(false)
+  fun finish(bytes:ByteArray){
+   if(finished.compareAndSet(false,true)){
+    closeCamera()
+    done(bytes)
    }
-   if(id==null){android.util.Log.w("SENTRY","Front camera unavailable");done(ByteArray(0));return}
-   cameras?.openCamera(id,object:CameraDevice.StateCallback(){
-    override fun onOpened(d:CameraDevice){
-     camera=d;val r=ImageReader.newInstance(1280,720,ImageFormat.JPEG,2);reader=r
-     r.setOnImageAvailableListener({ src ->
-      val img=src.acquireLatestImage()
-      if(img!=null){val b=img.planes[0].buffer;val bytes=ByteArray(b.remaining());b.get(bytes);img.close();closeCamera();done(bytes)}
-     },h)
-     try{d.createCaptureSession(listOf(r.surface),object:CameraCaptureSession.StateCallback(){
-      override fun onConfigured(s:CameraCaptureSession){session=s;try{val req=d.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply{addTarget(r.surface);set(CaptureRequest.JPEG_QUALITY,85.toByte())}.build();s.capture(req,null,h)}catch(x:Exception){closeCamera();done(ByteArray(0))}}
-      override fun onConfigureFailed(s:CameraCaptureSession){closeCamera();done(ByteArray(0))}
-     },h)}catch(x:Exception){closeCamera();done(ByteArray(0))}
+  }
+  try{
+   // SENTRY remains front-camera-only and runs only while the foreground
+   // service is explicitly armed by the device owner.
+   val manager=cameras?:run{finish(ByteArray(0));return}
+   val id=manager.cameraIdList.firstOrNull{cameraId->
+    manager.getCameraCharacteristics(cameraId).get(CameraCharacteristics.LENS_FACING)==CameraCharacteristics.LENS_FACING_FRONT
+   }?:run{android.util.Log.w("SENTRY","Front camera unavailable");finish(ByteArray(0));return}
+   val characteristics=manager.getCameraCharacteristics(id)
+   val map=characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+    ?:run{finish(ByteArray(0));return}
+   val jpegSizes=map.getOutputSizes(ImageFormat.JPEG)?.toList().orEmpty()
+   val chosen=jpegSizes.filter{it.width<=1920&&it.height<=1080}
+    .minByOrNull{ kotlin.math.abs(it.width-1920)+kotlin.math.abs(it.height-1080) }
+    ?:jpegSizes.minByOrNull{ kotlin.math.abs(it.width-1280)+kotlin.math.abs(it.height-720) }
+    ?:run{finish(ByteArray(0));return}
+   val yuv=ImageReader.newInstance(640,480,ImageFormat.YUV_420_888,2)
+   val jpeg=ImageReader.newInstance(chosen.width,chosen.height,ImageFormat.JPEG,2)
+   warmupReader=yuv
+   jpegReader=jpeg
+   yuv.setOnImageAvailableListener({source->
+    try{source.acquireLatestImage()?.close()}catch(error:Exception){
+     android.util.Log.w("SENTRY","Warmup frame disposal failed",error)
     }
-    override fun onDisconnected(d:CameraDevice){closeCamera();done(ByteArray(0))}
-    override fun onError(d:CameraDevice,error:Int){closeCamera();done(ByteArray(0))}
    },h)
-  }catch(x:Exception){android.util.Log.e("SENTRY","Camera capture failed",x);closeCamera();done(ByteArray(0))}
+   jpeg.setOnImageAvailableListener({source->
+    try{
+     val image=source.acquireLatestImage()
+     if(image!=null){
+      val buffer=image.planes[0].buffer
+      val bytes=ByteArray(buffer.remaining())
+      buffer.get(bytes)
+      image.close()
+      finish(bytes)
+     }
+    }catch(error:Exception){
+     android.util.Log.e("SENTRY","JPEG read failed",error)
+     finish(ByteArray(0))
+    }
+   },h)
+
+   manager.openCamera(id,object:CameraDevice.StateCallback(){
+    override fun onOpened(device:CameraDevice){
+     if(finished.get()){device.close();return}
+     camera=device
+     try{
+      device.createCaptureSession(listOf(yuv.surface,jpeg.surface),object:CameraCaptureSession.StateCallback(){
+       override fun onConfigured(captureSession:CameraCaptureSession){
+        if(finished.get()){captureSession.close();return}
+        session=captureSession
+        val captureStarted=AtomicBoolean(false)
+        var warmupFrames=0
+        fun triggerStill(){
+         if(!captureStarted.compareAndSet(false,true)||finished.get())return
+         try{
+          captureSession.stopRepeating()
+          val sensorOrientation=characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION)?:0
+          val deviceRotation=when(windowManager.defaultDisplay.rotation){
+           android.view.Surface.ROTATION_90->90
+           android.view.Surface.ROTATION_180->180
+           android.view.Surface.ROTATION_270->270
+           else->0
+          }
+          val jpegOrientation=(sensorOrientation-deviceRotation+360)%360
+          val still=device.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply{
+           addTarget(jpeg.surface)
+           set(CaptureRequest.CONTROL_MODE,CaptureRequest.CONTROL_MODE_AUTO)
+           set(CaptureRequest.CONTROL_AE_MODE,CaptureRequest.CONTROL_AE_MODE_ON)
+           set(CaptureRequest.CONTROL_AWB_MODE,CaptureRequest.CONTROL_AWB_MODE_AUTO)
+           set(CaptureRequest.FLASH_MODE,CaptureRequest.FLASH_MODE_OFF)
+           set(CaptureRequest.CONTROL_EFFECT_MODE,CaptureRequest.CONTROL_EFFECT_MODE_OFF)
+           set(CaptureRequest.JPEG_QUALITY,92.toByte())
+           set(CaptureRequest.JPEG_ORIENTATION,jpegOrientation)
+           if(characteristics.get(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES)?.contains(CaptureRequest.EDGE_MODE_HIGH_QUALITY)==true)
+            set(CaptureRequest.EDGE_MODE,CaptureRequest.EDGE_MODE_HIGH_QUALITY)
+           if(characteristics.get(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES)?.contains(CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY)==true)
+            set(CaptureRequest.NOISE_REDUCTION_MODE,CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY)
+           if(characteristics.get(CameraCharacteristics.COLOR_CORRECTION_AVAILABLE_MODES)?.contains(CaptureRequest.COLOR_CORRECTION_MODE_HIGH_QUALITY)==true)
+            set(CaptureRequest.COLOR_CORRECTION_MODE,CaptureRequest.COLOR_CORRECTION_MODE_HIGH_QUALITY)
+          }.build()
+          captureSession.capture(still,object:CameraCaptureSession.CaptureCallback(){
+           override fun onCaptureFailed(s:CameraCaptureSession,request:CaptureRequest,failure:CaptureFailure){
+            android.util.Log.w("SENTRY","Still capture failed: ${failure.reason}")
+            finish(ByteArray(0))
+           }
+          },h)
+         }catch(error:Exception){
+          android.util.Log.e("SENTRY","Still capture request failed",error)
+          finish(ByteArray(0))
+         }
+        }
+        try{
+         val preview=device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply{
+          addTarget(yuv.surface)
+          set(CaptureRequest.CONTROL_MODE,CaptureRequest.CONTROL_MODE_AUTO)
+          set(CaptureRequest.CONTROL_AE_MODE,CaptureRequest.CONTROL_AE_MODE_ON)
+          set(CaptureRequest.CONTROL_AWB_MODE,CaptureRequest.CONTROL_AWB_MODE_AUTO)
+          set(CaptureRequest.FLASH_MODE,CaptureRequest.FLASH_MODE_OFF)
+          set(CaptureRequest.CONTROL_EFFECT_MODE,CaptureRequest.CONTROL_EFFECT_MODE_OFF)
+          set(CaptureRequest.CONTROL_SCENE_MODE,CaptureRequest.CONTROL_SCENE_MODE_DISABLED)
+          val afModes=characteristics.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)
+          if(afModes?.contains(CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)==true)
+           set(CaptureRequest.CONTROL_AF_MODE,CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+         }.build()
+         captureSession.setRepeatingRequest(preview,object:CameraCaptureSession.CaptureCallback(){
+          override fun onCaptureCompleted(s:CameraCaptureSession,request:CaptureRequest,result:TotalCaptureResult){
+           warmupFrames++
+           val ae=result.get(CaptureResult.CONTROL_AE_STATE)
+           val awb=result.get(CaptureResult.CONTROL_AWB_STATE)
+           val aeReady=ae==CaptureResult.CONTROL_AE_STATE_CONVERGED||
+            ae==CaptureResult.CONTROL_AE_STATE_LOCKED||
+            ae==CaptureResult.CONTROL_AE_STATE_FLASH_REQUIRED
+           val awbReady=awb==CaptureResult.CONTROL_AWB_STATE_CONVERGED||
+            awb==CaptureResult.CONTROL_AWB_STATE_LOCKED
+           if(warmupFrames>=8&&aeReady&&awbReady)triggerStill()
+          }
+         },h)
+         h.postDelayed({triggerStill()},1000L)
+        }catch(error:Exception){
+         android.util.Log.e("SENTRY","3A warmup failed",error)
+         finish(ByteArray(0))
+        }
+       }
+       override fun onConfigureFailed(captureSession:CameraCaptureSession){
+        android.util.Log.w("SENTRY","Camera session configuration failed")
+        finish(ByteArray(0))
+       }
+      },h)
+     }catch(error:Exception){
+      android.util.Log.e("SENTRY","Camera session creation failed",error)
+      finish(ByteArray(0))
+     }
+    }
+    override fun onDisconnected(device:CameraDevice){device.close();finish(ByteArray(0))}
+    override fun onError(device:CameraDevice,error:Int){device.close();finish(ByteArray(0))}
+   },h)
+  }catch(error:Exception){
+   android.util.Log.e("SENTRY","Camera capture failed",error)
+   finish(ByteArray(0))
+  }
  }
- private fun closeCamera(){try{session?.close()}catch(_:Exception){};try{camera?.close()}catch(_:Exception){};try{reader?.close()}catch(_:Exception){};session=null;camera=null;reader=null}
+ private fun closeCamera(){
+  try{session?.stopRepeating()}catch(_:Exception){}
+  try{session?.close()}catch(_:Exception){}
+  try{camera?.close()}catch(_:Exception){}
+  try{warmupReader?.close()}catch(_:Exception){}
+  try{jpegReader?.close()}catch(_:Exception){}
+  session=null;camera=null;warmupReader=null;jpegReader=null
+ }
  private fun stopWatch(){isRunning=false;try{sensors?.unregisterListener(this)}catch(_:Exception){};try{locations?.removeUpdates(locationListener)}catch(_:Exception){};closeCamera();stopForeground(STOP_FOREGROUND_REMOVE)}
  override fun onAccuracyChanged(sensor:Sensor?,accuracy:Int){}
  override fun onDestroy(){stopWatch();thread?.quitSafely();thread=null;worker=null;super.onDestroy()}
