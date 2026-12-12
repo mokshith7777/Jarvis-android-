@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'screens/splash/jarvis_pro_intro.dart';
 import 'screens/auth_gate_screen.dart';
 import 'screens/home/home_screen.dart';
-import 'screens/onboarding/onboarding_screen.dart';
 import 'screens/onboarding/user_profile_setup_screen.dart';
 import 'services/firebase_auth_service.dart';
 import 'services/user_profile_service.dart';
@@ -130,11 +129,7 @@ class _JarvisProAppState extends State<JarvisProApp> {
     if (mounted) setState(() {});
   }
 
-  Widget _buildMainExperience() {
-    return _settings.onboardingComplete
-        ? const HomeScreen()
-        : OnboardingScreen(onFinished: () => setState(() {}));
-  }
+  Widget _buildMainExperience() => const HomeScreen();
 
   Widget _buildDestination() {
     if (!widget.firebaseReady) return _buildMainExperience();
@@ -156,7 +151,8 @@ class _JarvisProAppState extends State<JarvisProApp> {
     if (!_profileComplete) {
       return UserProfileSetupScreen(
         user: user,
-        onCompleted: () {
+        onCompleted: () async {
+          await _settings.setOnboardingComplete(true);
           if (mounted) setState(() => _profileComplete = true);
         },
       );
