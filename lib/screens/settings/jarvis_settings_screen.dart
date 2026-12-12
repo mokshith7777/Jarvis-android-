@@ -124,6 +124,21 @@ class _JarvisSettingsScreenState extends State<JarvisSettingsScreen> {
               )),
             ),
           ),
+          Card(
+            child: SwitchListTile(
+              value: _settings.remoteScreenshotEnabled,
+              onChanged: (value) async {
+                await _settings.setRemoteScreenshotEnabled(value);
+                if (mounted) setState(() {});
+              },
+              title: const Text('Remote Screen Snapshot'),
+              subtitle: const Text(
+                'Allow an explicit snapshot request from your paired private Telegram chat. Requires the JARVIS Accessibility Service. Protected Android screens cannot be captured.',
+              ),
+              secondary: const Icon(Icons.screen_share_outlined, color: Color(0xFF00E5FF)),
+            ),
+          ),
+          const SizedBox(height: 12),
           _sectionTitle('JARVIS Screen (HUD Visual Style)'),
           _screenStyleCard(theme),
           const SizedBox(height: 20),
