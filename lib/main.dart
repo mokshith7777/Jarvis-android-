@@ -161,9 +161,10 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
     }
     final channel = const MethodChannel('com.mokshith.jarvis/accessibility');
     try {
+      await telegram.sendMessage(chatId, 'Capturing screen snapshot…');
       final snapshot = await channel.invokeMapMethod<String, dynamic>(
         'takeScreenshotWithMeta',
-      );
+      ).timeout(const Duration(seconds: 15));
       final encoded = snapshot?['base64']?.toString() ?? '';
       if (encoded.isEmpty) {
         throw PlatformException(code: 'EMPTY_IMAGE', message: 'Android returned an empty screenshot.');
@@ -192,7 +193,10 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
         await channel.invokeMethod<bool>('showSnapshotCapturedNotification');
       } catch (_) {}
       if (!sent) {
-        await telegram.sendMessage(chatId, 'The screen snapshot was captured, but Telegram delivery failed. Check the network and bot connection.');
+        final reason = telegram.lastError.isNotEmpty
+            ? telegram.lastError
+            : 'Telegram did not confirm photo delivery.';
+        await telegram.sendMessage(chatId, 'Screenshot captured, but delivery failed: $reason');
       }
     } on PlatformException catch (error) {
       final message = switch (error.code) {
@@ -202,7 +206,11 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
             (error.message ?? '').toLowerCase().contains('protected') =>
           'Android blocked this protected screen (FLAG_SECURE). No image was sent.',
         'SCREENSHOT_FAILED' =>
-          'Android could not capture this screen. It may be protected or temporarily unavailable.',
+          error.message ?? 'Android could not capture this screen. It may be protected or temporarily unavailable.',
+        'SCREEN_OFF' =>
+          'The device screen is currently off or locked. Unlock the phone and retry.',
+        'TIMEOUT' =>
+          'Android did not return the screenshot within 15 seconds. Check that JARVIS is open and Accessibility is enabled.',
         _ => error.message ?? 'Screen snapshot failed. Check Accessibility access and try again.',
       };
       await executor.recordExternalEvent(
@@ -502,7 +510,8 @@ void _wireTelegram(TaskExecutor executor, SettingsService settings) {
       }
       return;
     }
-    if (lower == '/sentry' || lower.startsWith('/sentry ')) {
+    if (TelegramRemoteCommandParser.isScreenSnapshotRequest(command) ||
+        lower == '/sentry' || lower.startsWith('/sentry ')) {
       unawaited(_telegramRunCommand(chatId, command));
       return;
     }
