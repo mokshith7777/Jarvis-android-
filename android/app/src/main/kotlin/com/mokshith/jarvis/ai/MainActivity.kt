@@ -25,6 +25,7 @@ import android.os.Looper
 import android.os.Process
 import android.os.StatFs
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -99,6 +100,8 @@ class MainActivity : FlutterActivity() {
     private var playResult: MethodChannel.Result? = null
 
     private val cameraRequestCode = 9102
+    private val memoryDocumentRequestCode = 9312
+    private var pendingMemoryImportResult: MethodChannel.Result? = null
     private var pendingCameraResult: MethodChannel.Result? = null
     private var currentPhotoPath: String? = null
 
@@ -123,6 +126,41 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == memoryDocumentRequestCode) {
+            val pending = pendingMemoryImportResult
+            pendingMemoryImportResult = null
+            if (resultCode != RESULT_OK || data?.data == null) {
+                pending?.error("IMPORT_CANCELLED", "Document selection was cancelled.", null)
+                return
+            }
+            val uri = data.data!!
+            try {
+                val displayName = contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (nameIndex >= 0 && cursor.moveToFirst()) cursor.getString(nameIndex) else null
+                } ?: "Imported note"
+                val extension = displayName.substringAfterLast('.', "").lowercase()
+                if (extension !in setOf("txt", "md", "markdown")) {
+                    pending?.error("UNSUPPORTED_FILE", "Import supports .txt and .md files. PDF text extraction is not available in this build.", null)
+                    return
+                }
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("Unable to open selected document.")
+                if (bytes.size > 5 * 1024 * 1024) {
+                    pending?.error("FILE_TOO_LARGE", "Choose a text or Markdown file smaller than 5 MB.", null)
+                    return
+                }
+                val text = String(bytes, Charsets.UTF_8)
+                pending?.success(mapOf(
+                    "name" to displayName,
+                    "uri" to uri.toString(),
+                    "content" to text
+                ))
+            } catch (error: Exception) {
+                pending?.error("IMPORT_FAILED", error.message ?: "Document import failed.", null)
+            }
+            return
+        }
         if (requestCode == cameraRequestCode) {
             val result = pendingCameraResult
             pendingCameraResult = null
@@ -164,6 +202,8 @@ class MainActivity : FlutterActivity() {
         mainHandler.removeCallbacksAndMessages(null)
         pendingCameraResult?.error("ACTIVITY_DESTROYED", "Camera request cancelled because the activity was closed", null)
         pendingCameraResult = null
+        pendingMemoryImportResult?.error("ACTIVITY_DESTROYED", "Document import cancelled because JARVIS closed.", null)
+        pendingMemoryImportResult = null
         bridgeExecutor.shutdownNow()
         stopNativeListening()
         try {
@@ -531,6 +571,26 @@ class MainActivity : FlutterActivity() {
         aChannel.setMethodCallHandler { call, result ->
                 val service = AgentAccessibilityService.instance
                 when (call.method) {
+                    "pickMemoryTextDocument" -> {
+                        if (pendingMemoryImportResult != null) {
+                            result.error("IMPORT_BUSY", "A document import is already open.", null)
+                        } else {
+                            pendingMemoryImportResult = result
+                            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "text/*"
+                                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
+                                    "text/plain", "text/markdown", "text/x-markdown"
+                                ))
+                            }
+                            try {
+                                startActivityForResult(intent, memoryDocumentRequestCode)
+                            } catch (error: Exception) {
+                                pendingMemoryImportResult = null
+                                result.error("IMPORT_UNAVAILABLE", error.message ?: "Document picker unavailable.", null)
+                            }
+                        }
+                    }
                     "indexDocument" -> {
                         val content = call.argument<String>("content").orEmpty()
                         val source = call.argument<String>("source") ?: "conversation"
