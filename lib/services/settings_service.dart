@@ -20,6 +20,9 @@ enum AppMode { agent, chat, jarvis }
 /// - [jarvis]: Jarvis (3D Iron Man hologram suit avatar with reactive telemetry).
 enum JarvisScreenStyle { arcReactor, jarvis }
 
+/// Selectable JARVIS neon accent palette, persisted locally.
+enum JarvisAccentTheme { red, blue, green }
+
 /// Central, observable store for all user-configurable settings.
 ///
 /// Backed by SharedPreferences. Access via [SettingsService.instance] after
@@ -332,6 +335,20 @@ class SettingsService extends ChangeNotifier {
 
   // Appearance, voice & onboarding
   // ------------------------------------------------------------------
+
+  /// Persisted application-wide neon accent palette.
+  JarvisAccentTheme get accentTheme {
+    final raw = _prefs?.getString('ui_accent_theme') ?? 'red';
+    return JarvisAccentTheme.values.firstWhere(
+      (value) => value.name == raw,
+      orElse: () => JarvisAccentTheme.red,
+    );
+  }
+
+  Future<void> setAccentTheme(JarvisAccentTheme value) async {
+    await _prefs?.setString('ui_accent_theme', value.name);
+    notifyListeners();
+  }
 
   /// Visual HUD display style for JARVIS mode.
   /// Options: [JarvisScreenStyle.arcReactor] ("Arc Reactor"), [JarvisScreenStyle.jarvis] ("Jarvis").
