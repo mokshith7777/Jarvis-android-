@@ -217,7 +217,7 @@ class GoogleCalendarService extends ChangeNotifier {
                 _calendarScopes,
               ) ??
               await account.authorizationClient.authorizeScopes(
-                const [_calendarScope],
+                _calendarScopes,
               );
 
       final token = authorization.accessToken;
