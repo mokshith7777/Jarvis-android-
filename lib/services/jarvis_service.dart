@@ -488,22 +488,11 @@ class JarvisService extends ChangeNotifier {
     await _speak(suggestion.spokenPrompt);
 
     if (SettingsService.instance.proactiveVoiceConfirmationEnabled) {
-      _wakeUp();
-      _phase = JarvisPhase.listening;
-      _statusMessage = 'AWAITING RESPONSE // SAY "YES" OR "NO"';
+      // Proactive prompts must not silently activate the microphone. Keep the
+      // pending suggestion available for an explicit tap-to-talk response.
+      _phase = JarvisPhase.idle;
+      _statusMessage = 'PROACTIVE ALERT // TAP TO RESPOND';
       notifyListeners();
-
-      await startListening(manual: true);
-
-      // 8-second confirmation window before gracefully standing down
-      _proactiveConfirmationTimer?.cancel();
-      _proactiveConfirmationTimer = Timer(const Duration(seconds: 8), () {
-        if (_pendingProactiveSuggestion != null) {
-          debugPrint('[JarvisService] Proactive confirmation timed out with no response');
-          _pendingProactiveSuggestion = null;
-          _standDown();
-        }
-      });
     } else {
       _pendingProactiveSuggestion = null;
       if (_shouldListenContinuously) {
