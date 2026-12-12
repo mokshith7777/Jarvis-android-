@@ -227,9 +227,13 @@ jobs:
             --dart-define=JARVIS_FIREBASE_API_KEY="$JARVIS_FIREBASE_API_KEY" \
             --dart-define=JARVIS_GOOGLE_WEB_CLIENT_ID="$JARVIS_GOOGLE_WEB_CLIENT_ID"
 
-      - name: Build installable debug APK when release key is not configured
+      - name: Build installable debug APK when release key or Firebase config is unavailable
         if: steps.signing.outputs.signed != 'true' || steps.firebase.outputs.configured != 'true'
         env:
+          JARVIS_RELEASE_KEYSTORE_PATH: ${{ format('{0}/jarvis-release.jks', runner.temp) }}
+          JARVIS_RELEASE_STORE_PASSWORD: ${{ secrets.JARVIS_RELEASE_STORE_PASSWORD }}
+          JARVIS_RELEASE_KEY_ALIAS: ${{ secrets.JARVIS_RELEASE_KEY_ALIAS }}
+          JARVIS_RELEASE_KEY_PASSWORD: ${{ secrets.JARVIS_RELEASE_KEY_PASSWORD }}
           JARVIS_FIREBASE_PROJECT_ID: ${{ vars.JARVIS_FIREBASE_PROJECT_ID }}
           JARVIS_FIREBASE_ANDROID_APP_ID: ${{ vars.JARVIS_FIREBASE_ANDROID_APP_ID }}
           JARVIS_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.JARVIS_FIREBASE_MESSAGING_SENDER_ID }}
@@ -246,7 +250,8 @@ jobs:
       - name: Verify APK identity, ABI and signature
         id: verify
         env:
-          EXPECTED_CERT_SHA256: ${{ secrets.JARVIS_RELEASE_CERT_SHA256 }}
+          EXPECTED_CERT_SHA256: 5fab0ab197d7b7c98151c64fdf1d697a80950fcfc0c6f18da65a996f8bca56f4
+          PERSISTENT_SIGNING: ${{ steps.signing.outputs.signed }}
           RELEASE_SIGNED: ${{ steps.signing.outputs.signed == 'true' && steps.firebase.outputs.configured == 'true' }}
         shell: bash
         run: |
@@ -285,8 +290,8 @@ jobs:
             exit 1
           fi
           EXPECTED_CERT="$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
-          if [[ "$RELEASE_SIGNED" == "true" && ! "$EXPECTED_CERT" =~ ^[0-9a-f]{64}$ ]]; then
-            echo "A valid JARVIS_RELEASE_CERT_SHA256 is required for a production release." >&2
+          if [[ "$PERSISTENT_SIGNING" == "true" && ! "$EXPECTED_CERT" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "The pinned JARVIS PRO 3.5.0 signing certificate fingerprint is invalid." >&2
             exit 1
           fi
           mkdir -p dist
@@ -346,8 +351,8 @@ jobs:
               echo "Could not extract a valid signer SHA-256 digest for $APK." >&2
               exit 1
             fi
-            if [[ "$RELEASE_SIGNED" == "true" && "$CERT_SHA256" != "$EXPECTED_CERT" ]]; then
-              echo "APK signer does not match the pinned production certificate: $APK" >&2
+            if [[ "$PERSISTENT_SIGNING" == "true" && "$CERT_SHA256" != "$EXPECTED_CERT" ]]; then
+              echo "APK signer does not match the JARVIS PRO 3.5.0 persistent signing certificate: $APK" >&2
               exit 1
             fi
             NAME="$(basename "$APK" "-$BUILD_MODE.apk").apk"
