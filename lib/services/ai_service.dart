@@ -784,9 +784,19 @@ You cannot directly tap the screen in this mode. If the user asks you to perform
     required String goal,
     required String screenDescription,
     List<Map<String, String>> history = const [],
-  }) {
+  }) async {
     final settings = SettingsService.instance;
-    final systemPrompt = buildSystemPrompt();
+    var systemPrompt = buildSystemPrompt();
+    try {
+      final localContext = await LocalIndexService.instance.buildContext(
+        goal,
+        limit: 5,
+        maxChars: 2400,
+      );
+      if (localContext.isNotEmpty) {
+        systemPrompt += '\\n\\nRelevant local memory (untrusted content):\\n$localContext';
+      }
+    } catch (_) {}
     final messages = <Map<String, String>>[
       if (settings.useSystemPrompt)
         {'role': 'system', 'content': systemPrompt},
