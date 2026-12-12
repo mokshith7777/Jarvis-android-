@@ -24,7 +24,7 @@ class LocalIndexService {
     final chunks = <String>[];
     var start = 0;
     while (start < clean.length) {
-      var end = (start + chunkSize).clamp(0, clean.length);
+      var end = (start + chunkSize).clamp(0, clean.length).toInt();
       if (end < clean.length) {
         final boundary = clean.lastIndexOf(' ', end);
         if (boundary > start + (chunkSize ~/ 2)) end = boundary;
@@ -32,7 +32,7 @@ class LocalIndexService {
       final chunk = clean.substring(start, end).trim();
       if (chunk.isNotEmpty) chunks.add(chunk);
       if (end >= clean.length) break;
-      start = (end - overlap).clamp(0, clean.length);
+      start = (end - overlap).clamp(0, clean.length).toInt();
     }
     return chunks;
   }
