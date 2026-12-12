@@ -13,6 +13,7 @@ import 'telegram_service.dart';
 import 'voice_service.dart';
 import 'task_executor.dart';
 import 'sentry_service.dart';
+import 'user_profile_service.dart';
 
 enum RoutineType { morning, evening }
 
@@ -217,6 +218,7 @@ class RoutineAutomationService {
     } catch (error) {
       result = 'Automation failed: $error';
     }
+    await UserProfileService.instance.logFeatureUsed('automation_run');
     await TaskExecutor.instance.recordExternalEvent(
       title: 'Automation · ${rule.name}',
       succeeded: succeeded,
