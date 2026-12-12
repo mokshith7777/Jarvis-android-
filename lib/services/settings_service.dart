@@ -363,6 +363,20 @@ class SettingsService extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool get includePublicHolidays =>
+      _prefs?.getBool('calendar_include_public_holidays') ?? true;
+  Future<void> setIncludePublicHolidays(bool value) async {
+    await _prefs?.setBool('calendar_include_public_holidays', value);
+    notifyListeners();
+  }
+
+  String get calendarHolidayRegion =>
+      _prefs?.getString('calendar_holiday_region') ?? 'IN';
+  Future<void> setCalendarHolidayRegion(String value) async {
+    await _prefs?.setString('calendar_holiday_region', value.toUpperCase());
+    notifyListeners();
+  }
+
   bool get wakeWordEnabled => _prefs?.getBool('wake_word_enabled') ?? false;
   Future<void> setWakeWordEnabled(bool value) async {
     await _prefs?.setBool('wake_word_enabled', value);
