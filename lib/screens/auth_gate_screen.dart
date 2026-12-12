@@ -189,7 +189,10 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    ExpansionTile(
+                    Material(
+                      color: _glass,
+                      borderRadius: BorderRadius.circular(18),
+                      child: ExpansionTile(
                       initiallyExpanded: _showEmail,
                       onExpansionChanged: (value) => setState(() => _showEmail = value),
                       tilePadding: EdgeInsets.zero,
@@ -235,6 +238,7 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
                           ),
                         ),
                       ],
+                    ),
                     ),
                     if (_busy) ...[
                       const SizedBox(height: 12),
