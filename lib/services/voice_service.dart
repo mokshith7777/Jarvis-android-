@@ -67,7 +67,7 @@ class VoiceService {
     };
     unawaited(FlutterOverlayWindow.shareData(jsonEncode({
       'type': 'jarvis_state', 'phase': phase, 'status': status,
-    })).catchError((_) => false));
+    })));
   }
 
   @visibleForTesting
@@ -435,9 +435,6 @@ class VoiceService {
     final chunks = splitSentenceChunks(text);
     if (chunks.isEmpty) return;
     for (final chunk in chunks) {
-      if (!SettingsService.instance.duplexModeEnabled && !SettingsService.instance.useNeuralVoice) {
-        // Local TTS and neural TTS share the same cancellation path.
-      }
       await speak(chunk);
     }
     if (SettingsService.instance.duplexModeEnabled && onDuplexCommand != null) {
