@@ -150,6 +150,11 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
       ownerAuthorized: true, // TelegramService dispatches only paired private-owner updates.
       optedIn: SettingsService.instance.remoteScreenshotEnabled,
     )) {
+      await executor.recordExternalEvent(
+        title: 'Remote screen snapshot',
+        succeeded: false,
+        detail: 'Snapshot request was blocked because device opt-in is disabled.',
+      );
       await telegram.sendMessage(
         chatId,
         'Remote Screen Snapshot is off. Enable it in JARVIS Settings and make sure the Accessibility Service is enabled on the device.',
