@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import 'account_profile_screen.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 
@@ -110,6 +112,18 @@ class _JarvisSettingsScreenState extends State<JarvisSettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
         children: [
+          _sectionTitle('Account & Boss Profile'),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.account_circle_outlined, color: Color(0xFF00E5FF)),
+              title: const Text('Manage your JARVIS profile'),
+              subtitle: const Text('Edit your name, preferred title, contact details and bio.'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => const AccountProfileScreen(),
+              )),
+            ),
+          ),
           _sectionTitle('JARVIS Screen (HUD Visual Style)'),
           _screenStyleCard(theme),
           const SizedBox(height: 20),
