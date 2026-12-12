@@ -20,6 +20,7 @@ class InboxNotificationListenerService : NotificationListenerService() {
 
         val capturedEmailNotifications = CopyOnWriteArrayList<Map<String, Any>>()
         val capturedSmsNotifications = CopyOnWriteArrayList<Map<String, Any>>()
+        @Volatile var eventDispatcher: ((Map<String, Any>) -> Unit)? = null
 
         private const val MAX_SAVED = 40
         private val emailMutationLock = Any()
@@ -96,6 +97,11 @@ class InboxNotificationListenerService : NotificationListenerService() {
             "timestamp" to postTime,
             "id" to sbn.id.toString()
         )
+        try {
+            eventDispatcher?.invoke(item)
+        } catch (error: Exception) {
+            android.util.Log.w("JARVIS_AUTOMATION", "Notification event dispatch failed", error)
+        }
 
         val isEmail = pkg.contains("mail", ignoreCase = true) ||
                 pkg.contains("outlook", ignoreCase = true) ||
