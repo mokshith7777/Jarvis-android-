@@ -9,6 +9,7 @@ import 'local_index_service.dart';
 import 'hermes_evolution_service.dart';
 import 'personality_service.dart';
 import 'settings_service.dart';
+import 'user_profile_service.dart';
 import 'image_payload_validator.dart';
 import 'vision_model_registry.dart';
 
@@ -697,9 +698,12 @@ class AiService {
   /// The system prompt that turns a chat model into a UI automation agent.
   String buildSystemPrompt() {
     final hermes = HermesEvolutionService.instance.buildHermesSystemContext();
+    final bossProfile = UserProfileService.instance.buildPersonaContext();
     final memory = ConversationalMemoryService.instance.buildMemoryContext();
     return '''
 $hermes
+
+$bossProfile
 
 You are JARVIS, an autonomous Android UI automation agent.
 ${memory.isNotEmpty ? '$memory\n' : ''}
@@ -748,6 +752,7 @@ Rules:
   String buildChatSystemPrompt([String? userMessage]) {
     final hermes = HermesEvolutionService.instance.buildHermesSystemContext();
     final persona = PersonalityService.instance.buildPersonaPrompt(userMessage);
+    final bossProfile = UserProfileService.instance.buildPersonaContext();
     final memory = ConversationalMemoryService.instance.buildMemoryContext();
     return '''
 $hermes
