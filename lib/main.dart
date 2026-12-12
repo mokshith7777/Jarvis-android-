@@ -12,6 +12,7 @@ import 'app.dart';
 import 'overlay/overlay_app.dart';
 import 'services/calendar_reminder_service.dart';
 import 'services/routine_automation_service.dart';
+import 'services/proactive_agent_service.dart';
 import 'services/todo_service.dart';
 import 'services/local_worker_service.dart';
 import 'services/ai_service.dart';
@@ -96,11 +97,8 @@ Future<void> main() async {
   await RoutineAutomationService.instance.init();
   Timer.periodic(const Duration(minutes: 1), (_) async {
     try {
-      final diagnostics = await SystemDiagnosticsService.instance.getDiagnostics();
-      await RoutineAutomationService.instance.evaluateEvent(
+      await ProactiveAgentService.instance.evaluateAutomationEvents(
         nowOverride: DateTime.now(),
-        batteryLevel: (diagnostics?['batteryLevel'] as num?)?.toInt(),
-        isCharging: diagnostics?['isCharging'] as bool?,
       );
     } catch (error) {
       debugPrint('JARVIS automation tick failed: $error');
