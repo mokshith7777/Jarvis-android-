@@ -15,7 +15,6 @@ class UserProfileService {
   static final UserProfileService instance = UserProfileService._();
 
   static const String _fileName = 'jarvis_user_profile.json';
-  static const String _appVersion = '3.7.0+370';
   UserProfile? _activeProfile;
   String? _activeUid;
 
