@@ -17,10 +17,8 @@ class GoogleCalendarService extends ChangeNotifier {
 
   // Supply the Web OAuth client ID created in the SAME Google Cloud/Firebase
   // project as this app. Never reuse a client ID from another project.
-  static const String _webClientId = String.fromEnvironment(
-      'JARVIS_GOOGLE_WEB_CLIENT_ID',
-      defaultValue: '332238280284-k42g65gfmg555ebmn5b1de34dlobqggq.apps.googleusercontent.com',
-    );
+  static const String _webClientId =
+      String.fromEnvironment('JARVIS_GOOGLE_WEB_CLIENT_ID');
   static const String _calendarScope =
       'https://www.googleapis.com/auth/calendar.events';
   // Firebase Android app configuration is injected at build time. This keeps
@@ -74,48 +72,75 @@ class GoogleCalendarService extends ChangeNotifier {
   }
 
   Future<void> _initialize() async {
-    _validateRuntimeConfiguration();
-    if (Firebase.apps.isEmpty) {
-      await Firebase.initializeApp(
-        options: const FirebaseOptions(
-          apiKey: _apiKey,
-          appId: _appId,
-          messagingSenderId: _senderId,
-          projectId: _projectId,
-        ),
-      );
+    // Native Android builds may already have initialized Firebase from
+    // google-services.json. Prefer those resolved options over empty
+    // --dart-define values; CI builds can still provide explicit options.
+    final existingApp =
+        Firebase.apps.isNotEmpty ? Firebase.app() : null;
+    final options = resolveFirebaseOptions(
+      initializedOptions: existingApp?.options,
+    );
+    _validateRuntimeConfiguration(options);
+
+    if (existingApp == null) {
+      await Firebase.initializeApp(options: options);
     }
+
+    // Authentication requests identity only. Calendar scope consent remains
+    // isolated in authorizeCalendar().
     await _googleSignIn.initialize(serverClientId: _webClientId);
     _initialized = true;
     _error = null;
     notifyListeners();
   }
 
-  void _validateRuntimeConfiguration() {
+  @visibleForTesting
+  static FirebaseOptions resolveFirebaseOptions({
+    FirebaseOptions? initializedOptions,
+  }) {
+    return initializedOptions ??
+        const FirebaseOptions(
+          apiKey: _apiKey,
+          appId: _appId,
+          messagingSenderId: _senderId,
+          projectId: _projectId,
+        );
+  }
+
+  @visibleForTesting
+  static void validateConfiguration({
+    required FirebaseOptions options,
+    required String webClientId,
+  }) {
     final missing = <String>[
-      if (_projectId.isEmpty) 'JARVIS_FIREBASE_PROJECT_ID',
-      if (_appId.isEmpty) 'JARVIS_FIREBASE_ANDROID_APP_ID',
-      if (_senderId.isEmpty) 'JARVIS_FIREBASE_MESSAGING_SENDER_ID',
-      if (_apiKey.isEmpty) 'JARVIS_FIREBASE_API_KEY',
-      if (_webClientId.isEmpty) 'JARVIS_GOOGLE_WEB_CLIENT_ID',
+      if (options.projectId.isEmpty) 'Firebase projectId',
+      if (options.appId.isEmpty) 'Firebase appId',
+      if (options.messagingSenderId.isEmpty) 'Firebase messagingSenderId',
+      if (options.apiKey.isEmpty) 'Firebase apiKey',
+      if (webClientId.isEmpty) 'JARVIS_GOOGLE_WEB_CLIENT_ID',
     ];
     if (missing.isNotEmpty) {
       throw StateError(
-        'Google sign-in is not configured. Missing build configuration: ${missing.join(', ')}.',
+        'Google sign-in is not configured. Missing configuration: ${missing.join(', ')}.',
       );
     }
 
-    // Google OAuth client IDs are project-scoped. For this Firebase project,
-    // the Web client ID must be issued by project number 332238280284.
-    if (!_webClientId.startsWith('${_senderId}-') ||
-        !_webClientId.endsWith('.apps.googleusercontent.com')) {
+    if (!webClientId.startsWith('${options.messagingSenderId}-') ||
+        !webClientId.endsWith('.apps.googleusercontent.com')) {
       throw StateError(
         'Google OAuth configuration mismatch: the Web OAuth client ID must '
-        'belong to Firebase project $_projectId (project number $_senderId). '
-        'Create/select the Web OAuth client in that same Google Cloud project '
-        'and update JARVIS_GOOGLE_WEB_CLIENT_ID.',
+        'belong to Firebase project ${options.projectId} '
+        '(project number ${options.messagingSenderId}). '
+        'Configure JARVIS_GOOGLE_WEB_CLIENT_ID from the same Google Cloud project.',
       );
     }
+  }
+
+  void _validateRuntimeConfiguration([FirebaseOptions? resolvedOptions]) {
+    final app = Firebase.apps.isNotEmpty ? Firebase.app() : null;
+    final options = resolvedOptions ??
+        resolveFirebaseOptions(initializedOptions: app?.options);
+    validateConfiguration(options: options, webClientId: _webClientId);
   }
 
   /// Signs in to Firebase. This does not request Calendar access.
@@ -144,6 +169,31 @@ class GoogleCalendarService extends ChangeNotifier {
     } finally {
       _setBusy(false);
     }
+  }
+
+  /// Returns an existing Calendar access token, or requests Calendar
+  /// authorization only when the caller explicitly allows an interactive flow.
+  ///
+  /// Firebase sign-in alone does not grant Calendar access. If the app was
+  /// restarted and the in-memory Google account is unavailable, the user must
+  /// reconnect before authorizing Calendar again.
+  Future<String?> getCalendarAccessToken({
+    bool interactiveIfNeeded = false,
+  }) async {
+    await initialize();
+
+    final currentToken = _accessToken;
+    if (currentToken != null && currentToken.isNotEmpty) {
+      return currentToken;
+    }
+
+    if (!interactiveIfNeeded) return null;
+
+    await authorizeCalendar();
+    final authorizedToken = _accessToken;
+    return authorizedToken == null || authorizedToken.isEmpty
+        ? null
+        : authorizedToken;
   }
 
   /// Requests the Calendar scope only after the user taps the authorization
