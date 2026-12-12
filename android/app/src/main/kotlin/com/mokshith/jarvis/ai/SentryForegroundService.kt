@@ -177,7 +177,7 @@ class SentryForegroundService : Service(), SensorEventListener {
          try{
           captureSession.stopRepeating()
           val sensorOrientation=characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION)?:0
-          val deviceRotation=when(windowManager.defaultDisplay.rotation){
+          val deviceRotation=when((getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager).defaultDisplay.rotation){
            android.view.Surface.ROTATION_90->90
            android.view.Surface.ROTATION_180->180
            android.view.Surface.ROTATION_270->270
