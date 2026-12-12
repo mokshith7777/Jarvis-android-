@@ -153,7 +153,6 @@ class RoutineAutomationService {
   }
 
   Future<String> runRuleNow(AutomationRule rule, {String? eventContext}) async {
-    final started = DateTime.now();
     var succeeded = false;
     var result = 'Automation could not be completed.';
     try {
