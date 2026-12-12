@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 
@@ -18,6 +20,7 @@ import 'services/jarvis_service.dart';
 import 'services/native_bridge_service.dart';
 import 'services/sentry_service.dart';
 import 'services/settings_service.dart';
+import 'services/user_profile_service.dart';
 import 'services/remote_command_policy.dart';
 import 'services/task_executor.dart';
 import 'services/telegram_service.dart';
@@ -53,6 +56,18 @@ Future<void> main() async {
     firebaseReady = true;
   } catch (error) {
     debugPrint('JARVIS Firebase initialization unavailable: $error');
+  }
+
+  if (firebaseReady) {
+    try {
+      await FirebaseAnalytics.instance.logAppOpen();
+      final currentUser = FirebaseAuth.instance.currentUser;
+      if (currentUser != null) {
+        await UserProfileService.instance.init(currentUser);
+      }
+    } catch (error) {
+      debugPrint('JARVIS analytics/profile initialization unavailable: $error');
+    }
   }
 
   NativeBridgeService.instance.init();
