@@ -25,6 +25,7 @@ class _UserProfileSetupScreenState extends State<UserProfileSetupScreen> {
   final _phone = TextEditingController();
   final _bio = TextEditingController();
   final _customTitle = TextEditingController();
+  final _customPronouns = TextEditingController();
   String _title = 'Boss';
   String _pronouns = 'He/Him';
   bool _termsAccepted = false;
@@ -48,6 +49,7 @@ class _UserProfileSetupScreenState extends State<UserProfileSetupScreen> {
     _phone.dispose();
     _bio.dispose();
     _customTitle.dispose();
+    _customPronouns.dispose();
     super.dispose();
   }
 
@@ -71,7 +73,7 @@ class _UserProfileSetupScreenState extends State<UserProfileSetupScreen> {
                 ? _name.text.trim().split(RegExp(r'\\s+')).first
                 : _customTitle.text.trim())
             : _title,
-        pronouns: _pronouns,
+        pronouns: _pronouns == 'Custom' ? _customPronouns.text.trim() : _pronouns,
         email: _email.text.trim(),
         phoneNumber: _phone.text.trim(),
         roleBio: _bio.text.trim(),
@@ -160,6 +162,15 @@ class _UserProfileSetupScreenState extends State<UserProfileSetupScreen> {
                         .map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
                     onChanged: (v) => setState(() => _pronouns = v ?? 'They/Them'),
                   ),
+                  if (_pronouns == 'Custom') ...[
+                    const SizedBox(height: 10),
+                    TextFormField(
+                      controller: _customPronouns,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: _decoration('Your pronouns'),
+                      validator: (_) => null,
+                    ),
+                  ],
                   const SizedBox(height: 14),
                   TextFormField(
                     controller: _email,
