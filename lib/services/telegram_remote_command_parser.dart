@@ -2,7 +2,7 @@ class TelegramRemoteCommandParser {
   TelegramRemoteCommandParser._();
 
   static final RegExp _screenSnapshotPattern = RegExp(
-    r'^(?:please\\s+)?(?:take|capture|send(?:\\s+me)?)\\s+(?:a\\s+)?(?:screen\\s*shot|snapshot(?:\\s+of\\s+(?:the\\s+)?screen)?)\\b',
+    r'^(?:please\s+)?(?:take|capture|send(?:\s+me)?)\s+(?:a\s+)?(?:screen\s*shot|snapshot(?:\s+of\s+(?:the\s+)?screen)?)\b',
     caseSensitive: false,
   );
 
