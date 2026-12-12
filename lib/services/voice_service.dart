@@ -70,8 +70,6 @@ class VoiceService {
   }
 
   Future<void> stopWakeWordStandby() async {
-    _wakeWordStandby = false;
-    _wakePhraseHeard = false;
     await stopListening();
     _setDuplexState(DuplexVoiceState.idle);
   }
