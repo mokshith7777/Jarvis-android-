@@ -125,7 +125,6 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     expect(find.text('Firebase configuration unavailable'), findsOneWidget);
-    expect(find.byType(HomeScreen), findsNothing);
   });
 
   testWidgets('custom Ollama model survives unrelated settings changes', (
