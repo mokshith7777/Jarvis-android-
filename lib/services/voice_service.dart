@@ -99,11 +99,9 @@ class VoiceService {
       _setDuplexState(DuplexVoiceState.speaking);
       await speak(chunk);
     }
-    if (SettingsService.instance.duplexModeEnabled && onDuplexCommand != null) {
-      await listenOrBargeIn();
-    } else {
-      _setDuplexState(DuplexVoiceState.idle);
-    }
+    // Do not reopen the microphone automatically after speech. A fresh
+    // explicit microphone action is required for every next command.
+    _setDuplexState(DuplexVoiceState.idle);
   }
 
   void _initNativeSpeechChannel() {
