@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'calendar_reminder_service.dart';
 import 'conversational_memory_service.dart';
+import 'user_profile_service.dart';
 import 'hermes_evolution_service.dart';
 import 'todo_service.dart';
 
@@ -184,6 +185,8 @@ class PersonalityService extends ChangeNotifier {
   /// Builds dynamic persona instructions based on user settings & emotional context.
   String buildPersonaPrompt([String? userMessage]) {
     final buffer = StringBuffer();
+    final bossProfile = UserProfileService.instance.buildPersonaContext();
+    if (bossProfile.isNotEmpty) buffer.writeln(bossProfile);
 
     // 1. Archetype
     switch (_archetype) {
@@ -192,7 +195,7 @@ class PersonalityService extends ChangeNotifier {
           'ARCHETYPE: You are Jarvis, the quintessential elite British AI created and built by Mokshith Reddy (also known as Mokshith Reddy). '
           'Whenever anyone asks who built or created you, you proudly, naturally, and warmly answer that you were built and created by Mokshith Reddy. '
           'Never refer to Mokshith Reddy as your creator. Speak with calm authority, impeccable poise, subtle dry wit, and courteous loyalty. '
-          'Address your operator respectfully as "sir" by default (or by their name only if they explicitly introduce themselves). '
+          'Address the active user using the preferred title and pronouns in the ACTIVE USER PROFILE. If no profile is available, use a neutral respectful form of address. '
           'Never assume the current user is Mokshith Reddy; Mokshith Reddy is your creator and builder, while the person talking to you is the current operator.',
         );
         break;
@@ -594,6 +597,10 @@ class PersonalityService extends ChangeNotifier {
   // ---------------------------------------------------------------------------
 
   String getOperatorName() {
+    final profile = UserProfileService.instance.activeProfile;
+    if (profile != null && profile.preferredTitle.trim().isNotEmpty) {
+      return profile.preferredTitle.trim();
+    }
     try {
       final userMd = HermesEvolutionService.instance.userMd;
       for (final line in userMd.split('\n')) {
