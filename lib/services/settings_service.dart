@@ -349,9 +349,11 @@ class SettingsService extends ChangeNotifier {
   }
 
   /// Whether JARVIS listens continuously like Google Home without tapping.
-  bool get jarvisAlwaysOn => _prefs?.getBool('jarvis_always_on') ?? false;
+  // Retained for backwards compatibility with older settings data. The
+  // runtime always reports false and clears stale opt-in values.
+  bool get jarvisAlwaysOn => false;
   Future<void> setJarvisAlwaysOn(bool value) async {
-    await _prefs?.setBool('jarvis_always_on', value);
+    await _prefs?.setBool('jarvis_always_on', false);
     notifyListeners();
   }
 
