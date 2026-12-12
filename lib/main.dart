@@ -82,12 +82,6 @@ Future<void> main() async {
     VoiceService.instance.onDuplexCommand =
         (command) => JarvisService.instance.processCommand(command);
   }
-  if (settings.wakeWordEnabled) {
-    unawaited(VoiceService.instance.startWakeWordStandby(
-      onCommand: (command) => JarvisService.instance.processCommand(command),
-    ));
-  }
-
   final executor = TaskExecutor.instance;
   await executor.init();
 
@@ -104,10 +98,6 @@ Future<void> main() async {
       debugPrint('JARVIS automation tick failed: $error');
     }
   });
-
-  if (settings.jarvisAlwaysOn) {
-    JarvisService.instance.ensureAlwaysOnRunning();
-  }
 
   _wireTelegram(executor, settings);
   _wireOverlayCommands(executor);
