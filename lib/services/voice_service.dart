@@ -60,41 +60,17 @@ class VoiceService {
         .toList(growable: false);
   }
 
+  /// Continuous SpeechRecognizer standby is intentionally disabled.
+  /// A real local KWS engine or Android assistant integration must own Stage 1;
+  /// SpeechRecognizer is reserved for a user-triggered, single command.
   Future<bool> startWakeWordStandby({required ValueChanged<String> onCommand}) async {
-    if (!SettingsService.instance.wakeWordEnabled) return false;
-    _wakeWordStandby = true;
+    _wakeWordStandby = false;
     _wakePhraseHeard = false;
     onWakeWordCommand = onCommand;
-    _setDuplexState(DuplexVoiceState.wakeWordStandby);
-    final started = await startListening(continuous: true, onResult: (words, isFinal, candidates) {
-      if (!_wakeWordStandby || !isFinal || words.trim().isEmpty) return;
-      final match = RegExp(r'^(?:hey\s+)?jarvis\b[\s,.:;-]*(.*)$', caseSensitive: false)
-          .firstMatch(words.trim());
-      if (match != null) {
-        final command = (match.group(1) ?? '').trim();
-        if (command.isNotEmpty) {
-          _wakeWordStandby = false;
-          _wakePhraseHeard = false;
-          unawaited(stopListening());
-          _setDuplexState(DuplexVoiceState.thinking);
-          onWakeWordCommand?.call(command);
-        } else {
-          _wakePhraseHeard = true;
-          _setDuplexState(DuplexVoiceState.listening);
-        }
-      } else if (_wakePhraseHeard) {
-        _wakeWordStandby = false;
-        _wakePhraseHeard = false;
-        unawaited(stopListening());
-        _setDuplexState(DuplexVoiceState.thinking);
-        onWakeWordCommand?.call(words.trim());
-      }
-    });
-    if (!started) {
-      _wakeWordStandby = false;
-      _setDuplexState(DuplexVoiceState.idle);
-    }
-    return started;
+    await stopListening();
+    _setDuplexState(DuplexVoiceState.idle);
+    lastError = 'Background speech-recognizer wake-word standby is disabled to keep the microphone off.';
+    return false;
   }
 
   Future<void> stopWakeWordStandby() async {
@@ -131,8 +107,6 @@ class VoiceService {
     }
     if (SettingsService.instance.duplexModeEnabled && onDuplexCommand != null) {
       await listenOrBargeIn();
-    } else if (SettingsService.instance.wakeWordEnabled && onWakeWordCommand != null) {
-      await startWakeWordStandby(onCommand: onWakeWordCommand!);
     } else {
       _setDuplexState(DuplexVoiceState.idle);
     }
