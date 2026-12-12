@@ -612,6 +612,18 @@ void _wireOverlayCommands(TaskExecutor executor) {
       case 'toggle_sentry':
         unawaited(SentryService.instance.toggleSentry());
         break;
+      case 'listen_or_barge_in':
+        unawaited(VoiceService.instance.listenOrBargeIn(
+          onCommand: (command) => JarvisService.instance.processCommand(command),
+        ));
+        break;
+      case 'toggle_duplex':
+        unawaited(SettingsService.instance.setDuplexModeEnabled(
+          !SettingsService.instance.duplexModeEnabled,
+        ));
+        VoiceService.instance.onDuplexCommand =
+            (command) => JarvisService.instance.processCommand(command);
+        break;
     }
   });
 }
