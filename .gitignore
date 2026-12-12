@@ -62,3 +62,10 @@ app.*.map.json
 key.properties
 secrets/
 credentials/
+
+# Firebase Android client config is injected from GitHub Actions secrets
+/android/app/google-services.json
+client_secret_*.json
+*.pem
+*.p8
+*.key
