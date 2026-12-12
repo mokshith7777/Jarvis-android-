@@ -26,6 +26,7 @@ import 'services/task_executor.dart';
 import 'services/telegram_service.dart';
 import 'services/video_generation_service.dart';
 import 'services/voice_service.dart';
+import 'services/telegram_remote_command_parser.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -128,13 +129,13 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
   final normalized = command.trim();
   final lower = normalized.toLowerCase();
 
-  final screenshotRequest = lower == '/screenshot' ||
-      lower == '/snap' ||
-      RegExp(
-        r'^(?:please\s+)?(?:take|capture|send(?:\s+me)?)\s+(?:a\s+)?(?:screen\s*shot|snapshot(?:\s+of\s+(?:the\s+)?screen)?)\b',
-      ).hasMatch(lower);
+  final screenshotRequest =
+      TelegramRemoteCommandParser.isScreenSnapshotRequest(normalized);
   if (screenshotRequest) {
-    if (!SettingsService.instance.remoteScreenshotEnabled) {
+    if (!TelegramRemoteCommandParser.canRunScreenSnapshot(
+      ownerAuthorized: true, // TelegramService dispatches only paired private-owner updates.
+      optedIn: SettingsService.instance.remoteScreenshotEnabled,
+    )) {
       await telegram.sendMessage(
         chatId,
         'Remote Screen Snapshot is off. Enable it in JARVIS Settings and make sure the Accessibility Service is enabled on the device.',
