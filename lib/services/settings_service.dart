@@ -348,6 +348,14 @@ class SettingsService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Remote screen snapshots are disabled until the device owner opts in.
+  bool get remoteScreenshotEnabled =>
+      _prefs?.getBool('remote_screenshot_enabled') ?? false;
+  Future<void> setRemoteScreenshotEnabled(bool value) async {
+    await _prefs?.setBool('remote_screenshot_enabled', value);
+    notifyListeners();
+  }
+
   /// Voice profile: 'paul' (British Jarvis), 'friday' (Irish), 'stark' (US), 'kip' (Deep), 'cortana' (Smooth).
   String get jarvisVoice => _prefs?.getString('jarvis_voice') ?? 'paul';
   Future<void> setJarvisVoice(String value) async {
