@@ -121,7 +121,7 @@ Future<void> _telegramRunCommand(String chatId, String command) async {
   final screenshotRequest = lower == '/screenshot' ||
       lower == '/snap' ||
       RegExp(
-        r'^(?:please\\s+)?(?:take|capture|send(?:\\s+me)?)\\s+(?:a\\s+)?(?:screen\\s*shot|snapshot(?:\\s+of\\s+(?:the\\s+)?screen)?)\\b',
+        r'^(?:please\s+)?(?:take|capture|send(?:\s+me)?)\s+(?:a\s+)?(?:screen\s*shot|snapshot(?:\s+of\s+(?:the\s+)?screen)?)\b',
       ).hasMatch(lower);
   if (screenshotRequest) {
     if (!SettingsService.instance.remoteScreenshotEnabled) {
