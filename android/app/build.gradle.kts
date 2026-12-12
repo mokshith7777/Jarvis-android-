@@ -48,6 +48,15 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Keep update compatibility with JARVIS PRO 3.5.0. When the persistent
+            // JARVIS release keystore is available, CI debug-validation APKs use
+            // that same signer instead of the runner's ephemeral debug key.
+            val persistentSigning = signingConfigs.getByName("release")
+            if (persistentSigning.storeFile != null) {
+                signingConfig = persistentSigning
+            }
+        }
         release {
             // Never sign release builds with Android's debug key. If the private
             // signing secrets are absent, produce an unsigned artifact for CI only.
