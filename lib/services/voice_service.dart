@@ -79,7 +79,7 @@ class VoiceService {
     final handler = onCommand ?? onDuplexCommand;
     if (handler == null) return;
     _setDuplexState(DuplexVoiceState.listening);
-    await startListening(onResult: (words, isFinal, candidates) {
+    await startListening(continuous: false, manual: true, onResult: (words, isFinal, candidates) {
       if (!isFinal || words.trim().isEmpty) return;
       final command = words.trim().toLowerCase();
       if (command == 'stop' || command == "that's all") {
