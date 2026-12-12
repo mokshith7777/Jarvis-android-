@@ -133,12 +133,11 @@ class LocalIndexService {
     }
   }
 
-  Future<String> buildContext(
-    String query, {
-    int limit = 5,
+  @visibleForTesting
+  static String formatContextRows(
+    List<Map<String, dynamic>> rows, {
     int maxChars = 2400,
-  }) async {
-    final rows = await search(query, limit: limit);
+  }) {
     final buffer = StringBuffer();
     for (final row in rows) {
       final title = (row['title'] ?? '').toString().trim();
@@ -158,6 +157,15 @@ class LocalIndexService {
       buffer.write(entry);
     }
     return buffer.toString();
+  }
+
+  Future<String> buildContext(
+    String query, {
+    int limit = 5,
+    int maxChars = 2400,
+  }) async {
+    final rows = await search(query, limit: limit);
+    return formatContextRows(rows, maxChars: maxChars);
   }
 
   Future<Map<String, dynamic>> getStats() async {
