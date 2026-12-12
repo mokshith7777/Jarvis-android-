@@ -32,15 +32,19 @@ class FirebaseAuthService {
     final provider = user.providerData.isNotEmpty
         ? user.providerData.first.providerId
         : 'unknown';
-    await FirebaseAnalytics.instance.setUserId(id: user.uid);
-    await FirebaseAnalytics.instance.setUserProperty(
-      name: 'auth_provider',
-      value: provider,
-    );
-    if (event == 'sign_up') {
-      await FirebaseAnalytics.instance.logSignUp(signUpMethod: provider);
-    } else {
-      await FirebaseAnalytics.instance.logLogin(loginMethod: provider);
+    try {
+      await FirebaseAnalytics.instance.setUserId(id: user.uid);
+      await FirebaseAnalytics.instance.setUserProperty(
+        name: 'auth_provider',
+        value: provider,
+      );
+      if (event == 'sign_up') {
+        await FirebaseAnalytics.instance.logSignUp(signUpMethod: provider);
+      } else {
+        await FirebaseAnalytics.instance.logLogin(loginMethod: provider);
+      }
+    } catch (_) {
+      // Analytics must not turn a successful authentication into a failure.
     }
     await UserProfileService.instance.init(user);
   }
@@ -86,11 +90,13 @@ class FirebaseAuthService {
     } catch (_) {}
     await _calendarService.disconnect();
     await _auth.signOut();
-    await FirebaseAnalytics.instance.setUserId(id: null);
-    await FirebaseAnalytics.instance.setUserProperty(
-      name: 'auth_provider',
-      value: null,
-    );
+    try {
+      await FirebaseAnalytics.instance.setUserId(id: null);
+      await FirebaseAnalytics.instance.setUserProperty(
+        name: 'auth_provider',
+        value: null,
+      );
+    } catch (_) {}
     await UserProfileService.instance.clearActiveSession();
   }
 
