@@ -13,6 +13,8 @@ import 'jarvis_tools_service.dart';
 import 'screen_automation_service.dart';
 import 'settings_service.dart';
 import 'todo_service.dart';
+import 'routine_automation_service.dart';
+import 'system_diagnostics_service.dart';
 
 class ProactiveSuggestion {
   final String id;
@@ -53,6 +55,15 @@ class ProactiveAgentService extends ChangeNotifier {
   final Set<String> _spokenDeduplicationIds = {};
 
   bool get isMonitoring => _monitorTimer != null;
+
+  Future<void> evaluateAutomationEvents({DateTime? nowOverride}) async {
+    final diagnostics = await SystemDiagnosticsService.instance.getDiagnostics();
+    await RoutineAutomationService.instance.evaluateEvent(
+      nowOverride: nowOverride ?? DateTime.now(),
+      batteryLevel: (diagnostics?['batteryLevel'] as num?)?.toInt(),
+      isCharging: diagnostics?['isCharging'] as bool?,
+    );
+  }
 
   /// Starts the autonomous periodic monitor daemon (runs every 45 seconds).
   void startProactiveMonitor({Duration interval = const Duration(seconds: 45)}) {
