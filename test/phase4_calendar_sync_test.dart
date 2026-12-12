@@ -94,12 +94,15 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      // The authentication screen has a deliberate, repeating reactor pulse.
+      // pumpAndSettle() can never finish while that animation is active.
+      await tester.pump(const Duration(milliseconds: 700));
 
-      expect(find.text('JARVIS PRO'), findsOneWidget);
-      expect(find.text('Continue with Google'), findsOneWidget);
-      expect(find.text('Continue without Calendar sync'), findsNothing);
-      expect(find.text('Sign in / Create Account with Email'), findsOneWidget);
+      expect(find.text('J A R V I S'), findsOneWidget);
+      expect(find.text('CONTINUE WITH GOOGLE'), findsOneWidget);
+      expect(find.text('CREATE ACCOUNT'), findsOneWidget);
+      expect(find.text('Welcome back.'), findsOneWidget);
+      expect(find.text('IDENTITY AUTHORIZATION'), findsOneWidget);
     });
 
   });
