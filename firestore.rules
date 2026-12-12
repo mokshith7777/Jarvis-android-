@@ -7,7 +7,8 @@ service cloud.firestore {
 
     function isOwnerAdmin() {
       return signedIn()
-        && request.auth.token.email == 'mokshithreddy777t@gmail.com';
+        && request.auth.token.email == 'mokshithreddy777t@gmail.com'
+        && request.auth.token.email_verified == true;
     }
 
     match /users/{uid} {
