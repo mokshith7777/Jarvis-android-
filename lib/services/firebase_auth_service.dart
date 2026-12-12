@@ -21,6 +21,17 @@ class FirebaseAuthService {
   User? get currentUser => _auth.currentUser;
   bool get isSignedIn => _auth.currentUser != null;
 
+  // Owner recognition is presentation-only here; Firestore Security Rules
+  // independently enforce the same verified owner identity on protected reads.
+  static const String ownerAccountEmail = 'mokshithreddy777t@gmail.com';
+
+  static bool isOwnerAccount(User? user) =>
+      user != null &&
+      user.emailVerified &&
+      (user.email ?? '').trim().toLowerCase() ==
+          ownerAccountEmail.toLowerCase();
+
+
   Future<void> initialize() => _calendarService.initialize();
 
   Future<User?> signInSilently() async {
