@@ -111,7 +111,7 @@ class JarvisLocalIndexDb private constructor(context: Context) :
     @Synchronized
     fun search(query: String, limit: Int = 8, sourceFilter: String? = null): List<Map<String, Any>> {
         val terms = query.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
-            .map { it.filter(Char::isLetterOrDigit) }
+            .map { token -> token.filter { ch -> ch.isLetterOrDigit() } }
             .filter { it.length > 1 }.distinct().take(10)
         if (terms.isEmpty()) return emptyList()
         val safeLimit = limit.coerceIn(1, 50)
