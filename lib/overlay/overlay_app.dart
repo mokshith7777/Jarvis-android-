@@ -51,12 +51,14 @@ class _OverlayAppState extends State<OverlayApp>
 
   Color get _currentColor {
     if (_jarvisPhase == 'listening') {
-      return const Color(0xFF00E676); // Emerald Green (Listening)
+      return const Color(0xFF00E5FF); // Cyan (Listening)
     }
     if (_busy) {
-      return const Color(0xFFFF4E00); // Solar Gold / Amber (Computing / Speaking)
+      return _jarvisPhase == 'speaking'
+          ? const Color(0xFFFF2A5F)
+          : const Color(0xFF00E5FF); // Crimson speech / cyan thinking
     }
-    return const Color(0xFF1E6BFF); // Electric Cyan (Standby)
+    return const Color(0xFFC0C6D0); // Metallic silver (Idle)
   }
 
   @override
@@ -145,7 +147,8 @@ class _OverlayAppState extends State<OverlayApp>
 
     return Center(
       child: GestureDetector(
-        onTap: _expand,
+        onTap: () => _sendCommand({'command': 'listen_or_barge_in'}),
+        onLongPress: () => _sendCommand({'command': 'toggle_duplex'}),
         child: AnimatedBuilder(
           animation: _reactorController,
           builder: (context, child) {
