@@ -93,7 +93,7 @@ class _JarvisProIntroState extends State<JarvisProIntro> {
                       controller: _video!,
                       onSkip: _finish,
                     )
-                  : const _LoadingSplash(key: ValueKey('loading')),
+                  : const _VideoPreparingSplash(key: ValueKey('video-preparing')),
     );
   }
 }
@@ -144,14 +144,19 @@ class _VideoSplash extends StatelessWidget {
   }
 }
 
-class _LoadingSplash extends StatelessWidget {
-  const _LoadingSplash({super.key});
+class _VideoPreparingSplash extends StatelessWidget {
+  const _VideoPreparingSplash({super.key});
 
   @override
   Widget build(BuildContext context) => const Scaffold(
         backgroundColor: Color(0xFF050505),
         body: Center(
-          child: CircularProgressIndicator(color: Color(0xFF00E5FF)),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.bolt_rounded, color: Color(0xFFFF315E), size: 58),
+            SizedBox(height: 14),
+            Text('JARVIS PRO', style: TextStyle(color: Colors.white,
+              fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: 3)),
+          ]),
         ),
       );
 }
