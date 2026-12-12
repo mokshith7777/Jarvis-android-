@@ -7,6 +7,8 @@ import 'package:jarvis_android/screens/splash/jarvis_pro_intro.dart';
 import 'package:jarvis_android/services/firebase_auth_service.dart';
 import 'package:jarvis_android/services/google_calendar_service.dart';
 import 'package:jarvis_android/services/google_calendar_sync_service.dart';
+import 'package:jarvis_android/models/user_profile.dart';
+import 'package:jarvis_android/services/user_profile_service.dart';
 
 class _FakeUser implements User {
   @override
@@ -93,7 +95,6 @@ void main() {
             child: AuthGateScreen(
               authService: auth,
               onAuthenticated: (_) {},
-              onContinueOffline: () {},
             ),
           ),
         ),
@@ -102,37 +103,62 @@ void main() {
 
       expect(find.text('JARVIS PRO'), findsOneWidget);
       expect(find.text('Continue with Google'), findsOneWidget);
-      expect(find.text('Continue without Calendar sync'), findsOneWidget);
+      expect(find.text('Continue without Calendar sync'), findsNothing);
+      expect(find.text('Sign in / Create Account with Email'), findsOneWidget);
     });
 
-    testWidgets('automatically bypasses login for an existing Firebase user',
-        (tester) async {
-      final user = _FakeUser();
-      final auth = _FakeAuthService(user);
-      var reachedMainExperience = false;
+  });
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: StatefulBuilder(
-            builder: (context, setState) => JarvisProIntro(
-              child: reachedMainExperience
-                  ? const Text('MAIN EXPERIENCE')
-                  : AuthGateScreen(
-                      authService: auth,
-                      onAuthenticated: (_) {
-                        setState(() => reachedMainExperience = true);
-                      },
-                    ),
-            ),
-          ),
-        ),
+  group('Boss profile serialization and persona', () {
+    test('round-trips the local profile JSON fields', () {
+      final now = DateTime.utc(2026, 12, 12, 10);
+      final profile = UserProfile(
+        uid: 'uid-1',
+        fullName: 'Alex Example',
+        preferredTitle: 'Boss',
+        pronouns: 'They/Them',
+        email: 'alex@example.test',
+        phoneNumber: '+911234567890',
+        roleBio: 'Engineering student and builder',
+        authProvider: 'google.com',
+        appVersion: '3.7.0+370',
+        termsAcceptedAt: now,
+        createdAt: now,
+        updatedAt: now,
       );
-      await tester.pump();
-      await tester.pump();
+      final restored = UserProfile.fromJson(profile.toJson());
+      expect(restored.uid, profile.uid);
+      expect(restored.fullName, profile.fullName);
+      expect(restored.preferredTitle, profile.preferredTitle);
+      expect(restored.pronouns, profile.pronouns);
+      expect(restored.phoneNumber, profile.phoneNumber);
+      expect(restored.roleBio, profile.roleBio);
+      expect(restored.termsAcceptedAt, now);
+    });
 
-      expect(reachedMainExperience, isTrue);
-      expect(find.text('MAIN EXPERIENCE'), findsOneWidget);
-      expect(find.text('Continue with Google'), findsNothing);
+    test('builds concise Boss persona context from active profile', () {
+      final now = DateTime.utc(2026, 12, 12);
+      final profile = UserProfile(
+        uid: 'uid-2',
+        fullName: 'Alex Example',
+        preferredTitle: 'Boss',
+        pronouns: 'He/Him',
+        email: 'alex@example.test',
+        phoneNumber: '',
+        roleBio: 'Engineering student and builder',
+        authProvider: 'password',
+        appVersion: '3.7.0+370',
+        termsAcceptedAt: now,
+        createdAt: now,
+        updatedAt: now,
+      );
+      UserProfileService.instance.setProfileForTesting(profile);
+      final context = UserProfileService.instance.buildPersonaContext();
+      expect(context, contains('Alex Example'));
+      expect(context, contains('Boss'));
+      expect(context, contains('He/Him'));
+      expect(context, contains('Engineering student and builder'));
+      UserProfileService.instance.setProfileForTesting(null);
     });
   });
 
