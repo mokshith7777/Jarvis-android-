@@ -535,20 +535,40 @@ class MainActivity : FlutterActivity() {
                         val content = call.argument<String>("content").orEmpty()
                         val source = call.argument<String>("source") ?: "conversation"
                         val pkg = call.argument<String>("packageName") ?: packageName
+                        val title = call.argument<String>("title").orEmpty()
+                        val tags = call.argument<String>("tags").orEmpty()
+                        val importance = (call.argument<Number>("importance") ?: 0).toInt()
+                        val sourceUri = call.argument<String>("sourceUri").orEmpty()
+                        val chunkIndex = (call.argument<Number>("chunkIndex") ?: 0).toInt()
                         if (content.isBlank()) {
                             result.success(null)
                         } else {
                             runBridgeDatabaseTask(result) {
                                 JarvisLocalIndexDb.getInstance(applicationContext)
-                                    .indexDocument(source, pkg, content, System.currentTimeMillis())
+                                    .indexDocument(source, pkg, content, System.currentTimeMillis(),
+                                        title, tags, importance, sourceUri, chunkIndex)
                             }
                         }
                     }
                     "searchLocalIndex" -> {
                         val query = call.argument<String>("query").orEmpty()
-                        val limit = (call.argument<Number>("limit") ?: 8).toInt().coerceIn(1, 30)
+                        val limit = (call.argument<Number>("limit") ?: 8).toInt().coerceIn(1, 50)
+                        val sourceFilter = call.argument<String>("sourceFilter")
                         runBridgeDatabaseTask(result) {
-                            JarvisLocalIndexDb.getInstance(applicationContext).search(query, limit)
+                            JarvisLocalIndexDb.getInstance(applicationContext).search(query, limit, sourceFilter)
+                        }
+                    }
+                    "listRecentLocalIndex" -> {
+                        val limit = (call.argument<Number>("limit") ?: 30).toInt().coerceIn(1, 100)
+                        val sourceFilter = call.argument<String>("sourceFilter")
+                        runBridgeDatabaseTask(result) {
+                            JarvisLocalIndexDb.getInstance(applicationContext).listRecent(limit, sourceFilter)
+                        }
+                    }
+                    "deleteLocalIndexEntry" -> {
+                        val id = (call.argument<Number>("id") ?: -1).toLong()
+                        runBridgeDatabaseTask(result) {
+                            id > 0 && JarvisLocalIndexDb.getInstance(applicationContext).deleteById(id)
                         }
                     }
                     "getLocalIndexStats" -> runBridgeDatabaseTask(result) {
