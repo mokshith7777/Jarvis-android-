@@ -49,6 +49,13 @@ class _JarvisBootstrapState extends State<_JarvisBootstrap> {
   late final Future<bool> _startup = _initializeServices();
   bool _introFinished = false;
 
+  @override
+  void initState() {
+    super.initState();
+    // Start service initialization immediately while the single intro plays.
+    unawaited(_startup);
+  }
+
   Future<bool> _initializeServices() async {
     var firebaseReady = false;
     try {
