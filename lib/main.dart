@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 
 import 'app.dart';
+import 'screens/splash/jarvis_pro_intro.dart';
 import 'overlay/overlay_app.dart';
 import 'services/calendar_reminder_service.dart';
 import 'services/routine_automation_service.dart';
@@ -30,79 +31,150 @@ import 'services/video_generation_service.dart';
 import 'services/voice_service.dart';
 import 'services/telegram_remote_command_parser.dart';
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // Draw the cinematic intro on the first Flutter frame. All network, storage,
+  // analytics and agent initialization runs after runApp, behind the intro.
+  runApp(const _JarvisBootstrap());
+}
 
-  // Prefer explicit CI-injected Firebase options; fall back to Android's
-  // google-services.json resources for local builds.
-  var firebaseReady = false;
-  try {
-    const apiKey = String.fromEnvironment('JARVIS_FIREBASE_API_KEY');
-    const appId = String.fromEnvironment('JARVIS_FIREBASE_ANDROID_APP_ID');
-    const messagingSenderId =
-        String.fromEnvironment('JARVIS_FIREBASE_MESSAGING_SENDER_ID');
-    const projectId = String.fromEnvironment('JARVIS_FIREBASE_PROJECT_ID');
-    final hasExplicitOptions = apiKey.isNotEmpty &&
-        appId.isNotEmpty &&
-        messagingSenderId.isNotEmpty &&
-        projectId.isNotEmpty;
-    await Firebase.initializeApp(
-      options: hasExplicitOptions
-          ? const FirebaseOptions(
-              apiKey: apiKey,
-              appId: appId,
-              messagingSenderId: messagingSenderId,
-              projectId: projectId,
-              storageBucket: 'jarvis-android77.firebasestorage.app',
-            )
-          : null,
-    );
-    firebaseReady = true;
-  } catch (error) {
-    debugPrint('JARVIS Firebase initialization unavailable: $error');
-  }
+class _JarvisBootstrap extends StatefulWidget {
+  const _JarvisBootstrap({super.key});
 
-  if (firebaseReady) {
+  @override
+  State<_JarvisBootstrap> createState() => _JarvisBootstrapState();
+}
+
+class _JarvisBootstrapState extends State<_JarvisBootstrap> {
+  late final Future<bool> _startup = _initializeServices();
+  bool _introFinished = false;
+
+  Future<bool> _initializeServices() async {
+    var firebaseReady = false;
     try {
-      await FirebaseAnalytics.instance.logAppOpen();
-      final currentUser = FirebaseAuth.instance.currentUser;
-      if (currentUser != null) {
-        await UserProfileService.instance.init(currentUser);
+      const apiKey = String.fromEnvironment('JARVIS_FIREBASE_API_KEY');
+      const appId = String.fromEnvironment('JARVIS_FIREBASE_ANDROID_APP_ID');
+      const messagingSenderId =
+          String.fromEnvironment('JARVIS_FIREBASE_MESSAGING_SENDER_ID');
+      const projectId = String.fromEnvironment('JARVIS_FIREBASE_PROJECT_ID');
+      final hasExplicitOptions = apiKey.isNotEmpty &&
+          appId.isNotEmpty &&
+          messagingSenderId.isNotEmpty &&
+          projectId.isNotEmpty;
+      await Firebase.initializeApp(
+        options: hasExplicitOptions
+            ? const FirebaseOptions(
+                apiKey: apiKey,
+                appId: appId,
+                messagingSenderId: messagingSenderId,
+                projectId: projectId,
+                storageBucket: 'jarvis-android77.firebasestorage.app',
+              )
+            : null,
+      ).timeout(const Duration(seconds: 12));
+      firebaseReady = true;
+    } catch (error) {
+      debugPrint('JARVIS Firebase initialization unavailable: $error');
+    }
+
+    // These operations are deliberately non-blocking for the first frame.
+    if (firebaseReady) {
+      unawaited(() async {
+        try {
+          await FirebaseAnalytics.instance.logAppOpen();
+          final currentUser = FirebaseAuth.instance.currentUser;
+          if (currentUser != null) {
+            await UserProfileService.instance.init(currentUser);
+          }
+        } catch (error) {
+          debugPrint('JARVIS analytics/profile initialization unavailable: $error');
+        }
+      }());
+    }
+
+    NativeBridgeService.instance.init();
+    final settings = SettingsService.instance;
+    try {
+      await settings.init().timeout(const Duration(seconds: 8));
+    } catch (error) {
+      debugPrint('JARVIS settings initialization failed: $error');
+    }
+    if (settings.duplexModeEnabled) {
+      VoiceService.instance.onDuplexCommand =
+          (command) => JarvisService.instance.processCommand(command);
+    }
+
+    final executor = TaskExecutor.instance;
+    try {
+      await executor.init().timeout(const Duration(seconds: 10));
+    } catch (error) {
+      debugPrint('JARVIS task executor initialization failed: $error');
+    }
+
+    // Independent subsystems initialize together instead of serially delaying
+    // the transition from the cinematic intro to sign-in.
+    await Future.wait<void>([
+      HermesEvolutionService.instance.init(),
+      CalendarReminderService.instance.init(),
+      TodoService.instance.init(),
+      RoutineAutomationService.instance.init(),
+    ].map((future) async {
+      try {
+        await future.timeout(const Duration(seconds: 10));
+      } catch (error) {
+        debugPrint('JARVIS background service initialization failed: $error');
       }
-    } catch (error) {
-      debugPrint('JARVIS analytics/profile initialization unavailable: $error');
-    }
+    }));
+
+    Timer.periodic(const Duration(minutes: 1), (_) async {
+      try {
+        await ProactiveAgentService.instance.evaluateAutomationEvents(
+          nowOverride: DateTime.now(),
+        );
+      } catch (error) {
+        debugPrint('JARVIS automation tick failed: $error');
+      }
+    });
+
+    _wireTelegram(executor, settings);
+    _wireOverlayCommands(executor);
+    return firebaseReady;
   }
 
-  NativeBridgeService.instance.init();
-
-  final settings = SettingsService.instance;
-  await settings.init();
-  if (settings.duplexModeEnabled) {
-    VoiceService.instance.onDuplexCommand =
-        (command) => JarvisService.instance.processCommand(command);
-  }
-  final executor = TaskExecutor.instance;
-  await executor.init();
-
-  await HermesEvolutionService.instance.init();
-  await CalendarReminderService.instance.init();
-  await TodoService.instance.init();
-  await RoutineAutomationService.instance.init();
-  Timer.periodic(const Duration(minutes: 1), (_) async {
-    try {
-      await ProactiveAgentService.instance.evaluateAutomationEvents(
-        nowOverride: DateTime.now(),
+  @override
+  Widget build(BuildContext context) {
+    if (_introFinished) {
+      return FutureBuilder<bool>(
+        future: _startup,
+        builder: (context, snapshot) {
+          if (!snapshot.hasData) {
+            return const MaterialApp(
+              debugShowCheckedModeBanner: false,
+              home: Scaffold(
+                backgroundColor: Color(0xFF050505),
+                body: Center(
+                  child: Text('JARVIS PRO', style: TextStyle(
+                    color: Colors.white, fontSize: 24,
+                    fontWeight: FontWeight.w900, letterSpacing: 3)),
+                ),
+              ),
+            );
+          }
+          return JarvisProApp(firebaseReady: snapshot.data!);
+        },
       );
-    } catch (error) {
-      debugPrint('JARVIS automation tick failed: $error');
     }
-  });
-
-  _wireTelegram(executor, settings);
-  _wireOverlayCommands(executor);
-
-  runApp(JarvisProApp(firebaseReady: firebaseReady));
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData.dark().copyWith(scaffoldBackgroundColor: const Color(0xFF050505)),
+      home: JarvisProIntro(
+        onFinished: () {
+          if (mounted) setState(() => _introFinished = true);
+        },
+        child: const SizedBox.expand(),
+      ),
+    );
+  }
 }
 
 /// Minimal Telegram bridge: plain chat plus a few status/task commands.
