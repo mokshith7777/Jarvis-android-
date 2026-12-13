@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
-import 'screens/splash/jarvis_pro_intro.dart';
 import 'screens/auth_gate_screen.dart';
 import 'screens/home/home_screen.dart';
 import 'screens/onboarding/user_profile_setup_screen.dart';
@@ -174,7 +173,7 @@ class _JarvisProAppState extends State<JarvisProApp> {
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(accent: _settings.accentTheme),
       themeMode: _settings.themeMode,
-      home: JarvisProIntro(child: destination),
+      home: destination,
     );
   }
 }
