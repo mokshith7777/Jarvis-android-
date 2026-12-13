@@ -6,8 +6,9 @@ import 'package:video_player/video_player.dart';
 
 /// Plays the v3.3 cinematic splash once at cold launch, then fades into the app.
 class JarvisProIntro extends StatefulWidget {
-  const JarvisProIntro({super.key, required this.child});
+  const JarvisProIntro({super.key, required this.child, this.onFinished});
   final Widget child;
+  final VoidCallback? onFinished;
 
   @override
   State<JarvisProIntro> createState() => _JarvisProIntroState();
@@ -65,6 +66,7 @@ class _JarvisProIntroState extends State<JarvisProIntro> {
     _fallbackTimer?.cancel();
     _video?.pause();
     setState(() => _finished = true);
+    widget.onFinished?.call();
   }
 
   @override
