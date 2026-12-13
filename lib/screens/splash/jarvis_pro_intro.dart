@@ -149,16 +149,25 @@ class _VideoSplash extends StatelessWidget {
 class _VideoPreparingSplash extends StatelessWidget {
   const _VideoPreparingSplash({super.key});
 
+  // A cinematic visual buffer is shown only while Android prepares the video
+  // decoder. No logo, spinner, or secondary branded splash is inserted.
   @override
   Widget build(BuildContext context) => const Scaffold(
-        backgroundColor: Color(0xFF050505),
-        body: Center(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.bolt_rounded, color: Color(0xFFFF315E), size: 58),
-            SizedBox(height: 14),
-            Text('JARVIS PRO', style: TextStyle(color: Colors.white,
-              fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: 3)),
-          ]),
+        backgroundColor: Color(0xFF030204),
+        body: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              center: Alignment(0, -0.08),
+              radius: 1.05,
+              colors: [
+                Color(0xFF32101B),
+                Color(0xFF12070D),
+                Color(0xFF030204),
+              ],
+              stops: [0, 0.48, 1],
+            ),
+          ),
+          child: SizedBox.expand(),
         ),
       );
 }
