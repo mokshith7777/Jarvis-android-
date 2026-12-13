@@ -39,7 +39,7 @@ void main() {
 }
 
 class _JarvisBootstrap extends StatefulWidget {
-  const _JarvisBootstrap({super.key});
+  const _JarvisBootstrap();
 
   @override
   State<_JarvisBootstrap> createState() => _JarvisBootstrapState();
